@@ -81,7 +81,7 @@ def plan(c):
     mandatory = M.MANDATORY[c] & (normal | M.MANDATORY[c])
     normal |= mandatory
     optional = normal - mandatory
-    dev = (set(test) - normal) & (set(M.SPEC) - {c})
+    dev = ((set(test) | set(M.EXTRA_DEV.get(c, []))) - normal) & (set(M.SPEC) - {c})
     ext = M.external_deps(c)
 
     def enable(d):
@@ -116,6 +116,16 @@ def plan(c):
         for h in sorted(M.closure(f)):
             if h in D and h != f and h not in items:
                 items.append(h)
+        # Foreign features the monolith's closure reaches and this crate does
+        # not declare: the crate that owns them must turn them on here too
+        # (`jit` reaching `ir` must enable this crate's own rsemu-ir).
+        for h in sorted(M.closure(f)):
+            oh = M.OWNER.get(h)
+            if h in D or oh in (c, None, 'umbrella') or oh not in normal:
+                continue
+            for x in enable(oh) + [f'{M.pkg(oh)}/{h}']:
+                if x not in items:
+                    items.append(x)
         # Propagate the name to every dependency that declares it too.
         for d in sorted(normal):
             if d == o:
@@ -400,7 +410,7 @@ def doc_path(m):
             return 'rsemu_core::dev::' + '::'.join(rest)
         k, pre = unit_crate('dev', rest[0])
         if k:
-            return k + '::' + pre + '::'.join(rest[1:]) if (pre or rest[1:]) else k
+            return '::'.join([k] + ([pre[:-2]] if pre else []) + rest[1:])
     if a in ('cpu', 'bus') and rest:
         if a == 'bus':
             return 'rsemu_bus::' + '::'.join(rest)
@@ -415,6 +425,8 @@ def doc_path(m):
 
 
 def rewrite_paths(src):
+    src = re.sub(r'\bcrate::bus::family::', 'crate::bus::', src)
+    src = re.sub(r'\bcrate::host::display::png\b', 'rsemu_host::display::png', src)
     src = re.sub(r'(?<![\w:])(\$?crate)::(Error|Result)\b', r'\1::core::\2', src)
     src = re.sub(r'(?<![\w:])rsemu::((?:[A-Za-z_0-9]+::)*[A-Za-z_0-9]+)', doc_path, src)
     return src
@@ -633,7 +645,7 @@ def shim(c, p, src_text, taken=frozenset()):
         elif uses(d):
             g = gate(d).replace('\n', '\n    ')
             cpus.append(f'    {g}pub(crate) use {M.ident(d)} as {cc};')
-    if cpus:
+    if cpus and 'cpu' not in taken:
         L.append('#[allow(unused_imports)]\npub(crate) mod cpu {')
         L += cpus
         L.append('}')
@@ -665,6 +677,8 @@ def shim(c, p, src_text, taken=frozenset()):
         g = gate(d).replace('\n', '\n    ')
         if sd['kind'] == 'generated' or is_regmod(d):
             devs.append(f'    {g}pub(crate) use {M.ident(d)}::*;')
+            if is_regmod(d):
+                devs.append(f'    {g}pub(crate) use {M.ident(d)} as {unit_name(sd["root"])};')
         else:
             devs.append(f'    {g}pub(crate) use {M.ident(d)} as {unit_name(sd["root"])};')
             if sd['units']:
@@ -703,6 +717,21 @@ def generated_register(c):
             + '\n'.join(calls) + '\n    Ok(())\n}\n')
 
 
+TAKEN_RE = r'(?m)^\s*(?:pub(?:\([^)]*\))?\s+)?(?:use\s+[^;]*?\s+as\s+|mod\s+|use\s+[\w:]*::)(\w+)\s*[;{]'
+
+
+def root_taken(c):
+    """Names the root file defines itself, which the shim must not shadow."""
+    s = M.SPEC[c]
+    if not s['root']:
+        return set()
+    for f in (s['root'] + '/mod.rs', s['root'] + '.rs'):
+        p = os.path.join(MONO, 'src', f)
+        if os.path.exists(p):
+            return set(re.findall(TAKEN_RE, open(p, encoding='utf-8').read()))
+    return set()
+
+
 def build_root(c, p, root_src, all_text):
     s = M.SPEC[c]
     head = []
@@ -716,7 +745,7 @@ def build_root(c, p, root_src, all_text):
     else:
         inner = f'//! {s["desc"]}.\n//!\n//! Part of [rsemu](https://github.com/rsemu/rsemu); see its README for the\n//! crate map.'
         rest = ''
-    taken = set(re.findall(r'(?m)^\s*(?:pub(?:\([^)]*\))?\s+)?(?:use\s+[^;]*?\s+as\s+|mod\s+|use\s+[\w:]*::)(\w+)\s*[;{]', rest))
+    taken = set(re.findall(TAKEN_RE, rest))
     body = [inner, '', '\n'.join(head), '', 'extern crate alloc;', '', shim(c, p, all_text, taken)]
     if c == 'core':
         body.append(core_modules())
@@ -873,7 +902,7 @@ def cargo_toml(c, p, lay):
         L.append(f'{e} = {EXT_SPEC[e]}, optional = true }}')
     devdeps = []
     for d in sorted(p['dev'] | test_support_deps(c, p), key=M.ORDER.index):
-        feats = ['test-support'] if d in test_support_deps(c, p) else []
+        feats = (['test-support'] if d in test_support_deps(c, p) else []) + M.DEV_FEATURES.get(c, {}).get(d, [])
         f = f', features = {toml_list(feats)}' if feats else ''
         devdeps.append(f'{M.pkg(d)} = {{ version = "0.1"{f} }}')
     for e in sorted(p['ext_dev']):
@@ -1030,6 +1059,9 @@ def extract(c):
         src = open(path, encoding='utf-8').read()
         src = rewrite_super(c, old, src)
         src = rewrite_paths(src)
+        if 'cpu' in root_taken(c):
+            # The crate has a `cpu` module of its own; name the CPU crates directly.
+            src = re.sub(r'\bcrate::cpu::(\w+)', lambda m: M.ident('cpu-' + m.group(1)), src)
         if c == 'float':
             # No `float` alias at the root: the crate's own test forbids the word.
             src = re.sub(r'(?<![\w:])crate::float::', 'crate::', src)
@@ -1037,7 +1069,7 @@ def extract(c):
         # A bare `core::` meant libcore in the monolith, but the root's `core`
         # alias reaches every `use super::*` below it; say `::core::`. Not
         # where a file imports the monolith's `core` module under that name.
-        if new == 'src/lib.rs' or not re.search(r'use\s+crate::(core\s*;|\{[^}]*\bcore\s*[,}])', src):
+        if new == 'src/lib.rs' or not re.search(r'use\s+crate::(core\s*;|\{[^}]*\bcore\s*[,}])|\bmod\s+core\b', src):
             src = root_core_paths(src)
         open(path, 'w', encoding='utf-8').write(src)
     # Strip declarations of modules that stayed behind (two passes: the root
@@ -1072,8 +1104,9 @@ def extract(c):
 def crates_toml():
     L = ['# The rsemu crates, in topological order (a crate after everything it',
          '# depends on), with their normal rsemu dependencies. Generated by',
-         '# split/extract.py --crates-toml; gen-patch.py and clone-all.sh read it.', '']
-    for c in M.ORDER:
+         '# split/extract.py --crates-toml; gen-patch.py and clone-all.sh read it.',
+         '# Dev-dependencies count for the order too (crates.io wants them published).', '']
+    for c in M.RELEASE_ORDER:
         p = plan(c)
         L.append(f'[crates."{M.pkg(c)}"]')
         L.append('deps = [' + ', '.join(f'"{M.pkg(d)}"' for d in sorted(p['normal'], key=M.ORDER.index)) + ']')

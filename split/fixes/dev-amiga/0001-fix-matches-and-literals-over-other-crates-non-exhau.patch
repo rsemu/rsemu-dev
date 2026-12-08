@@ -1,0 +1,192 @@
+From 350088d8e3ddb66918497b49141e9a950b15ace6 Mon Sep 17 00:00:00 2001
+From: Mark Karpeles <magicaltux@gmail.com>
+Date: Tue, 8 Dec 2026 19:14:57 +0900
+Subject: [PATCH] fix: matches and literals over other crates' non-exhaustive
+ types
+
+Inside the monolith #[non_exhaustive] bound nothing; split, it does. A
+match over another crate's enum gets a wildcard arm (every variant that
+exists is still matched above it), and a struct literal or struct-update
+expression becomes the type's with_* builders.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/amiga/akiko.rs            | 8 +++-----
+ src/amiga/cia_decode/tests.rs | 5 +----
+ src/amiga/custom.rs           | 8 +++-----
+ src/amiga/custom/tests.rs     | 5 +----
+ src/amiga/gary.rs             | 8 +++-----
+ src/amiga/gayle.rs            | 8 +++-----
+ src/amiga/ramsey.rs           | 8 +++-----
+ src/amiga/rtc.rs              | 8 +++-----
+ src/amiga/sdmac.rs            | 8 +++-----
+ 9 files changed, 23 insertions(+), 43 deletions(-)
+
+diff --git a/src/amiga/akiko.rs b/src/amiga/akiko.rs
+index e3ed2cc..a65a82a 100644
+--- a/src/amiga/akiko.rs
++++ b/src/amiga/akiko.rs
+@@ -796,11 +796,9 @@ impl MemOps for Registers {
+     }
+ 
+     fn constraints(&self) -> AccessConstraints {
+-        AccessConstraints {
+-            min: Width::U8,
+-            natural_alignment: false,
+-            ..AccessConstraints::word(Width::U32, Endian::Big)
+-        }
++        AccessConstraints::word(Width::U32, Endian::Big)
++            .with_min(Width::U8)
++            .with_natural_alignment(false)
+     }
+ }
+ 
+diff --git a/src/amiga/cia_decode/tests.rs b/src/amiga/cia_decode/tests.rs
+index 4bae728..fab5059 100644
+--- a/src/amiga/cia_decode/tests.rs
++++ b/src/amiga/cia_decode/tests.rs
+@@ -89,10 +89,7 @@ fn cia_b_register_n_is_at_bfd000_plus_n_hundred() {
+ fn a_word_reaches_the_chip_on_its_own_half_and_floats_on_the_other() {
+     let (space, store) = board("odd", 0xBFE000);
+     store.write_at(0, &[0x81]).unwrap();
+-    let attrs = MemAttrs {
+-        bus: 0x3c,
+-        ..MemAttrs::DEFAULT
+-    };
++    let attrs = MemAttrs::DEFAULT.with_bus(0x3c);
+     // Big-endian: $BFE000 is the high byte and on CIA-B's lane, which this
+     // decoder does not carry; $BFE001 is the low byte and CIA-A's register 0.
+     assert_eq!(space.read(0xBFE000, Width::U16, attrs).unwrap(), 0x3c81);
+diff --git a/src/amiga/custom.rs b/src/amiga/custom.rs
+index efbbf9b..3be4e13 100644
+--- a/src/amiga/custom.rs
++++ b/src/amiga/custom.rs
+@@ -670,11 +670,9 @@ impl MemOps for Window {
+         // A byte or a word, big-endian, no bursts. Alignment is checked here
+         // rather than by the dispatcher, because a byte may land on either
+         // half of a register and a word may not.
+-        AccessConstraints {
+-            min: Width::U8,
+-            natural_alignment: false,
+-            ..AccessConstraints::word(Width::U16, Endian::Big)
+-        }
++        AccessConstraints::word(Width::U16, Endian::Big)
++            .with_min(Width::U8)
++            .with_natural_alignment(false)
+     }
+ }
+ 
+diff --git a/src/amiga/custom/tests.rs b/src/amiga/custom/tests.rs
+index b7957ef..223e39a 100644
+--- a/src/amiga/custom/tests.rs
++++ b/src/amiga/custom/tests.rs
+@@ -400,10 +400,7 @@ fn a_debugger_byte_access_disturbs_nothing() {
+     let ops = Window {
+         bus: Arc::clone(c.bus()),
+     };
+-    let debug = MemAttrs {
+-        debug: true,
+-        ..MemAttrs::DEFAULT
+-    };
++    let debug = MemAttrs::DEFAULT.with_debug(true);
+     let mut byte = [0u8; 1];
+     ops.read(0x003, &mut byte, debug).unwrap();
+     assert_eq!(byte, [0xff]);
+diff --git a/src/amiga/gary.rs b/src/amiga/gary.rs
+index f0feaad..32f0328 100644
+--- a/src/amiga/gary.rs
++++ b/src/amiga/gary.rs
+@@ -388,11 +388,9 @@ impl MemOps for Rga {
+         // big-endian, no bursts. A 68000 makes a longword two word cycles
+         // itself, so each half arrives here on its own address and is decoded
+         // on it, as at `$DF_F000`.
+-        AccessConstraints {
+-            min: Width::U8,
+-            natural_alignment: false,
+-            ..AccessConstraints::word(Width::U16, Endian::Big)
+-        }
++        AccessConstraints::word(Width::U16, Endian::Big)
++            .with_min(Width::U8)
++            .with_natural_alignment(false)
+     }
+ }
+ 
+diff --git a/src/amiga/gayle.rs b/src/amiga/gayle.rs
+index 642d671..a1cff75 100644
+--- a/src/amiga/gayle.rs
++++ b/src/amiga/gayle.rs
+@@ -594,11 +594,9 @@ fn drive(pin: &Mutex<Option<WireSource>>, high: bool) {
+ /// either address — a 68000 on a sixteen-bit bus. A longword arrives as two
+ /// word cycles, each decoded on its own address, as on the board.
+ const fn bus_constraints() -> AccessConstraints {
+-    AccessConstraints {
+-        min: Width::U8,
+-        natural_alignment: false,
+-        ..AccessConstraints::word(Width::U16, Endian::Big)
+-    }
++    AccessConstraints::word(Width::U16, Endian::Big)
++        .with_min(Width::U8)
++        .with_natural_alignment(false)
+ }
+ 
+ // ---------------------------------------------------------------------------
+diff --git a/src/amiga/ramsey.rs b/src/amiga/ramsey.rs
+index 419833f..52556ef 100644
+--- a/src/amiga/ramsey.rs
++++ b/src/amiga/ramsey.rs
+@@ -207,11 +207,9 @@ impl MemOps for RegsWindow {
+     }
+ 
+     fn constraints(&self) -> AccessConstraints {
+-        AccessConstraints {
+-            min: Width::U8,
+-            natural_alignment: false,
+-            ..AccessConstraints::word(Width::U32, Endian::Big)
+-        }
++        AccessConstraints::word(Width::U32, Endian::Big)
++            .with_min(Width::U8)
++            .with_natural_alignment(false)
+     }
+ }
+ 
+diff --git a/src/amiga/rtc.rs b/src/amiga/rtc.rs
+index 5e580e0..b5da2fb 100644
+--- a/src/amiga/rtc.rs
++++ b/src/amiga/rtc.rs
+@@ -527,11 +527,9 @@ impl MemOps for Registers {
+     }
+ 
+     fn constraints(&self) -> AccessConstraints {
+-        AccessConstraints {
+-            min: Width::U8,
+-            natural_alignment: false,
+-            ..AccessConstraints::word(Width::U16, Endian::Big)
+-        }
++        AccessConstraints::word(Width::U16, Endian::Big)
++            .with_min(Width::U8)
++            .with_natural_alignment(false)
+     }
+ }
+ 
+diff --git a/src/amiga/sdmac.rs b/src/amiga/sdmac.rs
+index c2c8a96..33413e0 100644
+--- a/src/amiga/sdmac.rs
++++ b/src/amiga/sdmac.rs
+@@ -633,11 +633,9 @@ impl MemOps for RegsWindow {
+     }
+ 
+     fn constraints(&self) -> AccessConstraints {
+-        AccessConstraints {
+-            min: Width::U8,
+-            natural_alignment: false,
+-            ..AccessConstraints::word(Width::U32, Endian::Big)
+-        }
++        AccessConstraints::word(Width::U32, Endian::Big)
++            .with_min(Width::U8)
++            .with_natural_alignment(false)
+     }
+ }
+ 
+-- 
+2.55.0
+

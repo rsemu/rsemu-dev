@@ -1,0 +1,31 @@
+From 74a189bfab17c3e4cf699ee29dbeda9a0241156e Mon Sep 17 00:00:00 2001
+From: Mark Karpeles <magicaltux@gmail.com>
+Date: Tue, 8 Dec 2026 19:08:52 +0900
+Subject: [PATCH] fix: matches and literals over other crates' non-exhaustive
+ types
+
+Inside the monolith #[non_exhaustive] bound nothing; split, it does. A
+match over another crate's enum gets a wildcard arm (every variant that
+exists is still matched above it), and a struct literal or struct-update
+expression becomes the type's with_* builders.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/board.rs | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/src/board.rs b/src/board.rs
+index fcbafc9..6eff9b2 100644
+--- a/src/board.rs
++++ b/src/board.rs
+@@ -183,6 +183,7 @@ pub fn plan_space(space: &AddressSpace, readonly_mem: bool) -> Windows {
+             // Left as MMIO on purpose — this is a device, and the whole design
+             // is that its accesses come back out to the model.
+             FlatTarget::Io(..) => continue,
++            _ => panic!("every variant of this enum is matched above"),
+         };
+ 
+         if leaf.period().is_some() {
+-- 
+2.55.0
+

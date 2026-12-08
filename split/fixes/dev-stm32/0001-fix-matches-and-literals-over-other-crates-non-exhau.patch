@@ -1,0 +1,264 @@
+From 50f3a0836add72990741bbc326c9174f33a4c053 Mon Sep 17 00:00:00 2001
+From: Mark Karpeles <magicaltux@gmail.com>
+Date: Tue, 8 Dec 2026 19:20:00 +0900
+Subject: [PATCH] fix: matches and literals over other crates' non-exhaustive
+ types
+
+Inside the monolith #[non_exhaustive] bound nothing; split, it does. A
+match over another crate's enum gets a wildcard arm (every variant that
+exists is still matched above it), and a struct literal or struct-update
+expression becomes the type's with_* builders.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/firewall/tests.rs | 50 +++++++++----------------------------------
+ src/flash.rs          |  5 +----
+ src/i2c.rs            | 14 ++++++------
+ src/i2c_v2.rs         | 14 ++++++------
+ src/ltdc.rs           | 13 ++++-------
+ src/sdmmc.rs          |  8 +++----
+ 6 files changed, 30 insertions(+), 74 deletions(-)
+
+diff --git a/src/firewall/tests.rs b/src/firewall/tests.rs
+index 04ffaa8..e197048 100644
+--- a/src/firewall/tests.rs
++++ b/src/firewall/tests.rs
+@@ -174,10 +174,7 @@ impl Rig {
+         self.cpu.read(
+             addr,
+             Width::U32,
+-            MemAttrs {
+-                purpose: AccessPurpose::FETCH,
+-                ..MemAttrs::DEFAULT
+-            },
++            MemAttrs::DEFAULT.with_purpose(AccessPurpose::FETCH),
+         )
+     }
+ 
+@@ -322,10 +319,7 @@ fn a_core_that_fetches_by_the_halfword_walks_the_gate_by_the_word() {
+         rig.cpu.read(
+             addr,
+             Width::U16,
+-            MemAttrs {
+-                purpose: AccessPurpose::FETCH,
+-                ..MemAttrs::DEFAULT
+-            },
++            MemAttrs::DEFAULT.with_purpose(AccessPurpose::FETCH),
+         )
+     };
+     let rig = Rig::new();
+@@ -648,10 +642,7 @@ fn a_dma_write_into_a_closed_vds_resets_the_machine() {
+     // are forbidden, whatever the Firewall state, and generate a system reset."
+     let rig = Rig::new();
+     rig.arm();
+-    let attrs = MemAttrs {
+-        requester: RequesterId::ANONYMOUS,
+-        ..MemAttrs::DEFAULT
+-    };
++    let attrs = MemAttrs::DEFAULT.with_requester(RequesterId::ANONYMOUS);
+     assert_eq!(
+         rig.dma.write(VDS, Width::U32, 0x99, attrs),
+         Err(BusError::Protected)
+@@ -669,10 +660,7 @@ fn a_master_is_refused_every_segment_in_every_state() {
+     rig.arm();
+     rig.poke(FW + 0x20, CR_VDS);
+     rig.enter();
+-    let attrs = MemAttrs {
+-        requester: RequesterId::ANONYMOUS,
+-        ..MemAttrs::DEFAULT
+-    };
++    let attrs = MemAttrs::DEFAULT.with_requester(RequesterId::ANONYMOUS);
+     let mut expected = 0;
+     for addr in [CODE, GATE, NVDS, VDS] {
+         assert_eq!(
+@@ -821,10 +809,7 @@ fn a_debug_access_neither_resets_nor_moves_the_state_machine() {
+     assert_eq!(rig.resets(), 0);
+     assert!(!rig.fw.is_open());
+ 
+-    let peek = MemAttrs {
+-        purpose: AccessPurpose::FETCH,
+-        ..MemAttrs::DEBUG
+-    };
++    let peek = MemAttrs::DEBUG.with_purpose(AccessPurpose::FETCH);
+     // Both gate words, in order: a disassembly view walking the entry point is
+     // precisely AN4730 §2.4.3's scenario, and it must not count as the
+     // sequence. Nor may it leave the sequence half-armed for the guest's next
+@@ -1183,10 +1168,7 @@ const PROBES: &[u64] = &[
+ /// One step of a walk, applied to a rig; what it answered.
+ fn step(rig: &Rig, op: u64, at: u64, len: u64, value: u32) -> MemResult<u64> {
+     let width = if len == 2 { Width::U16 } else { Width::U32 };
+-    let fetch = MemAttrs {
+-        purpose: AccessPurpose::FETCH,
+-        ..MemAttrs::DEFAULT
+-    };
++    let fetch = MemAttrs::DEFAULT.with_purpose(AccessPurpose::FETCH);
+     match op {
+         0..=39 => rig.cpu.read(at, width, fetch),
+         40..=59 => rig.cpu.read(at, width, MemAttrs::DEFAULT),
+@@ -1426,10 +1408,7 @@ fn through_tlb(
+             at,
+             width,
+             world,
+-            MemAttrs {
+-                purpose: AccessPurpose::FETCH,
+-                ..MemAttrs::DEFAULT
+-            },
++            MemAttrs::DEFAULT.with_purpose(AccessPurpose::FETCH),
+         ),
+         crate::ir::AccessKind::Load => tlb.read(kind, at, at, width, world, MemAttrs::DEFAULT),
+     }
+@@ -1448,10 +1427,7 @@ fn step_cached(
+     value: u32,
+ ) -> MemResult<u64> {
+     let width = if len == 2 { Width::U16 } else { Width::U32 };
+-    let fetch = MemAttrs {
+-        purpose: AccessPurpose::FETCH,
+-        ..MemAttrs::DEFAULT
+-    };
++    let fetch = MemAttrs::DEFAULT.with_purpose(AccessPurpose::FETCH);
+     let fetch_at = |caches: &mut Caches, at: u64, width: Width| {
+         if value & 1 == 0 {
+             caches.pages.read(&rig.cpu, at, width, fetch)
+@@ -1605,10 +1581,7 @@ fn a_cache_reaches_the_memory_behind_the_filter_where_it_is_clear() {
+     // the filter refuses, and a cache that has the memory still reads it.
+     let mut data = AccessCache::new();
+     let mut pages = ReadCache::new();
+-    let fetch = MemAttrs {
+-        purpose: AccessPurpose::FETCH,
+-        ..MemAttrs::DEFAULT
+-    };
++    let fetch = MemAttrs::DEFAULT.with_purpose(AccessPurpose::FETCH);
+     assert!(
+         data.load(&rig.cpu, SRAM, Width::U32, MemAttrs::DEFAULT)
+             .is_ok()
+@@ -1754,10 +1727,7 @@ fn the_fast_and_cached_paths_see_through_to_sram2_in_every_state() {
+     // A cached fetch from SRAM2 reaches the memory and leaves the firewall
+     // open, as the filter itself does.
+     let mut pages = ReadCache::new();
+-    let fetch = MemAttrs {
+-        purpose: AccessPurpose::FETCH,
+-        ..MemAttrs::DEFAULT
+-    };
++    let fetch = MemAttrs::DEFAULT.with_purpose(AccessPurpose::FETCH);
+     assert!(pages.read(&rig.cpu, SRAM2, Width::U16, fetch).is_ok());
+     assert!(rig.fw.is_open());
+     assert_eq!(rig.resets(), 0);
+diff --git a/src/flash.rs b/src/flash.rs
+index 5bbb07b..313bdc0 100644
+--- a/src/flash.rs
++++ b/src/flash.rs
+@@ -4629,10 +4629,7 @@ impl MemOps for Registers {
+             // Bytes and half-words reach the device, naturally aligned, which
+             // then refuses them where RM0090 says "word access" only
+             // ([`Registers::narrow_ok`]).
+-            AccessConstraints {
+-                min: Width::U8,
+-                ..word
+-            }
++            word.with_min(Width::U8)
+         } else {
+             word
+         }
+diff --git a/src/i2c.rs b/src/i2c.rs
+index 8e60d74..4fa7647 100644
+--- a/src/i2c.rs
++++ b/src/i2c.rs
+@@ -2074,14 +2074,12 @@ impl MemOps for RegisterPort {
+     }
+ 
+     fn constraints(&self) -> AccessConstraints {
+-        AccessConstraints {
+-            min: Width::U16,
+-            max: Width::U32,
+-            natural_alignment: true,
+-            endian: Endian::Little,
+-            allow_bulk: false,
+-            ..AccessConstraints::IO
+-        }
++        AccessConstraints::IO
++            .with_min(Width::U16)
++            .with_max(Width::U32)
++            .with_natural_alignment(true)
++            .with_endian(Endian::Little)
++            .with_allow_bulk(false)
+     }
+ }
+ 
+diff --git a/src/i2c_v2.rs b/src/i2c_v2.rs
+index 01cff1a..6d976a6 100644
+--- a/src/i2c_v2.rs
++++ b/src/i2c_v2.rs
+@@ -2332,14 +2332,12 @@ impl MemOps for RegisterPort {
+     }
+ 
+     fn constraints(&self) -> AccessConstraints {
+-        AccessConstraints {
+-            min: Width::U16,
+-            max: Width::U32,
+-            natural_alignment: true,
+-            endian: Endian::Little,
+-            allow_bulk: false,
+-            ..AccessConstraints::IO
+-        }
++        AccessConstraints::IO
++            .with_min(Width::U16)
++            .with_max(Width::U32)
++            .with_natural_alignment(true)
++            .with_endian(Endian::Little)
++            .with_allow_bulk(false)
+     }
+ }
+ 
+diff --git a/src/ltdc.rs b/src/ltdc.rs
+index 523864d..1779855 100644
+--- a/src/ltdc.rs
++++ b/src/ltdc.rs
+@@ -933,10 +933,7 @@ impl Shared {
+             let st = self.state.lock();
+             [st.layers[0].active, st.layers[1].active]
+         };
+-        let attrs = MemAttrs {
+-            requester,
+-            ..MemAttrs::DEFAULT
+-        };
++        let attrs = MemAttrs::DEFAULT.with_requester(requester);
+         let mut failed = false;
+         for layer in layers.iter().filter(|l| l.enabled()) {
+             let (_, h) = layer.window_size();
+@@ -1410,11 +1407,9 @@ fn fetch_line(
+     let at = u64::from(layer.address()).wrapping_add(u64::from(y - y0).wrapping_mul(layer.pitch()))
+         & 0xffff_ffff;
+     let mut line = vec![0u8; len as usize];
+-    let attrs = MemAttrs {
+-        requester: *requester,
+-        debug: true,
+-        ..MemAttrs::DEFAULT
+-    };
++    let attrs = MemAttrs::DEFAULT
++        .with_requester(*requester)
++        .with_debug(true);
+     bus.read_bytes(at, &mut line, attrs).ok()?;
+     Some(line)
+ }
+diff --git a/src/sdmmc.rs b/src/sdmmc.rs
+index 55207db..1f1a2c1 100644
+--- a/src/sdmmc.rs
++++ b/src/sdmmc.rs
+@@ -1478,11 +1478,9 @@ impl Shared {
+             regs.sta |= STA_IDMATE;
+             return;
+         };
+-        let mut attrs = MemAttrs {
+-            requester: *self.requester.lock(),
+-            privileged: true,
+-            ..MemAttrs::DEFAULT
+-        };
++        let mut attrs = MemAttrs::DEFAULT
++            .with_requester(*self.requester.lock())
++            .with_privileged(true);
+         if self.variant == Variant::U5 {
+             // Not TrustZone-aware: the TZSC decides (`master.rs`).
+             attrs = self.master.apply(attrs);
+-- 
+2.55.0
+

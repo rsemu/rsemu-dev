@@ -1,0 +1,72 @@
+From e255b1244e6d05e5bfe016cf266846fa57b08897 Mon Sep 17 00:00:00 2001
+From: Mark Karpeles <magicaltux@gmail.com>
+Date: Tue, 8 Dec 2026 19:14:07 +0900
+Subject: [PATCH] fix: matches and literals over other crates' non-exhaustive
+ types
+
+Inside the monolith #[non_exhaustive] bound nothing; split, it does. A
+match over another crate's enum gets a wildcard arm (every variant that
+exists is still matched above it), and a struct literal or struct-update
+expression becomes the type's with_* builders.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/rcar/du.rs | 8 +++-----
+ src/sgx/hw.rs  | 5 +----
+ src/sgx/mod.rs | 5 +----
+ 3 files changed, 5 insertions(+), 13 deletions(-)
+
+diff --git a/src/rcar/du.rs b/src/rcar/du.rs
+index 0d8b822..eda7019 100644
+--- a/src/rcar/du.rs
++++ b/src/rcar/du.rs
+@@ -907,11 +907,9 @@ impl Du {
+     /// is the host looking, not the guest making an access, and must not
+     /// perturb whatever the plane happens to point at.
+     fn attrs(&self) -> MemAttrs {
+-        MemAttrs {
+-            requester: *self.shared.requester.lock(),
+-            debug: true,
+-            ..MemAttrs::DEFAULT
+-        }
++        MemAttrs::DEFAULT
++            .with_requester(*self.shared.requester.lock())
++            .with_debug(true)
+     }
+ 
+     /// Run the unit until `tick` dots have passed in total.
+diff --git a/src/sgx/hw.rs b/src/sgx/hw.rs
+index 05f8f26..dc0fcab 100644
+--- a/src/sgx/hw.rs
++++ b/src/sgx/hw.rs
+@@ -587,10 +587,7 @@ impl Engine {
+         let mut mmu = Mmu {
+             space: &space,
+             directory,
+-            attrs: MemAttrs {
+-                requester: *shared.requester.lock(),
+-                ..MemAttrs::DEFAULT
+-            },
++            attrs: MemAttrs::DEFAULT.with_requester(*shared.requester.lock()),
+             tlb: [(0, 0); 16],
+         };
+         let mut budget = ticks.saturating_mul(tuning.ipt);
+diff --git a/src/sgx/mod.rs b/src/sgx/mod.rs
+index f9f0cc1..520ec92 100644
+--- a/src/sgx/mod.rs
++++ b/src/sgx/mod.rs
+@@ -435,10 +435,7 @@ impl Shared {
+         let gpu = Gpu {
+             space: &space,
+             directory,
+-            attrs: MemAttrs {
+-                requester: *self.requester.lock(),
+-                ..MemAttrs::DEFAULT
+-            },
++            attrs: MemAttrs::DEFAULT.with_requester(*self.requester.lock()),
+         };
+         if start {
+             let ta3d = find_ta3d(&gpu, kicker);
+-- 
+2.55.0
+

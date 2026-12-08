@@ -1,0 +1,44 @@
+From 3c43399a7596c0e44332a111bdff4f9f7e2d878d Mon Sep 17 00:00:00 2001
+From: Mark Karpeles <magicaltux@gmail.com>
+Date: Tue, 8 Dec 2026 19:15:09 +0900
+Subject: [PATCH] fix: matches and literals over other crates' non-exhaustive
+ types
+
+Inside the monolith #[non_exhaustive] bound nothing; split, it does. A
+match over another crate's enum gets a wildcard arm (every variant that
+exists is still matched above it), and a struct literal or struct-update
+expression becomes the type's with_* builders.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/via.rs | 14 ++++++--------
+ 1 file changed, 6 insertions(+), 8 deletions(-)
+
+diff --git a/src/via.rs b/src/via.rs
+index f60a75d..b889609 100644
+--- a/src/via.rs
++++ b/src/via.rs
+@@ -1053,14 +1053,12 @@ impl MemOps for Shared {
+         // header. `docs/platforms/mac-classic.md` has the trace.
+         //
+         // The odd half of such a word is not invented: it is `attrs.bus`.
+-        AccessConstraints {
+-            min: Width::U8,
+-            max: Width::U16,
+-            natural_alignment: true,
+-            endian: Endian::Big,
+-            allow_bulk: false,
+-            ..AccessConstraints::ANY
+-        }
++        AccessConstraints::ANY
++            .with_min(Width::U8)
++            .with_max(Width::U16)
++            .with_natural_alignment(true)
++            .with_endian(Endian::Big)
++            .with_allow_bulk(false)
+     }
+ }
+ 
+-- 
+2.55.0
+

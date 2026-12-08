@@ -1,0 +1,136 @@
+From 0a289e756e0d0a8a979d4ebb52b10d2ad6a88259 Mon Sep 17 00:00:00 2001
+From: Mark Karpeles <magicaltux@gmail.com>
+Date: Tue, 8 Dec 2026 19:09:37 +0900
+Subject: [PATCH] fix: matches and literals over other crates' non-exhaustive
+ types
+
+Inside the monolith #[non_exhaustive] bound nothing; split, it does. A
+match over another crate's enum gets a wildcard arm (every variant that
+exists is still matched above it), and a struct literal or struct-update
+expression becomes the type's with_* builders.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/arm/l2c310/tests.rs |  5 +----
+ src/arm/mpcore/tests.rs |  5 +----
+ src/net/ne2000.rs       | 14 ++++++--------
+ src/riscv/clint.rs      | 17 ++++++++---------
+ src/virtio/mmio.rs      | 17 ++++++++---------
+ 5 files changed, 24 insertions(+), 34 deletions(-)
+
+diff --git a/src/arm/l2c310/tests.rs b/src/arm/l2c310/tests.rs
+index ca53b8a..2229626 100644
+--- a/src/arm/l2c310/tests.rs
++++ b/src/arm/l2c310/tests.rs
+@@ -124,10 +124,7 @@ fn stored_registers_read_back_and_write_only_ones_read_zero() {
+             .write(
+                 0x100,
+                 &1u32.to_le_bytes(),
+-                MemAttrs {
+-                    debug: true,
+-                    ..MemAttrs::DEFAULT
+-                }
++                MemAttrs::DEFAULT.with_debug(true)
+             )
+             .is_err(),
+         "a debugger cannot enable the cache"
+diff --git a/src/arm/mpcore/tests.rs b/src/arm/mpcore/tests.rs
+index 2065e68..7cf87a2 100644
+--- a/src/arm/mpcore/tests.rs
++++ b/src/arm/mpcore/tests.rs
+@@ -437,10 +437,7 @@ fn a_debug_read_moves_nothing_and_a_debug_write_is_refused() {
+     b.write("private", 0x00, 10);
+     b.write("private", 0x08, CTRL_ENABLE | CTRL_IRQ_ENABLE);
+     b.dev.advance_to(10);
+-    let debug = MemAttrs {
+-        debug: true,
+-        ..MemAttrs::DEFAULT
+-    };
++    let debug = MemAttrs::DEFAULT.with_debug(true);
+     assert_eq!(b.read_as("private", 0x0c, debug), 1);
+     assert_eq!(b.read_as("private", 0x0c, debug), 1, "still set");
+     assert!(b.on(0, PIN_TWD));
+diff --git a/src/net/ne2000.rs b/src/net/ne2000.rs
+index c15bf0c..2a46938 100644
+--- a/src/net/ne2000.rs
++++ b/src/net/ne2000.rs
+@@ -1039,14 +1039,12 @@ impl MemOps for Registers {
+         // which a 16-bit host reads sixteen bits at a time when `DCR.WTS` says
+         // so. Alignment is not required: the window mirrors across eight ports
+         // and a card in an 8-bit slot only ever does byte cycles.
+-        AccessConstraints {
+-            min: Width::U8,
+-            max: Width::U16,
+-            natural_alignment: false,
+-            endian: Endian::Little,
+-            allow_bulk: false,
+-            ..AccessConstraints::ANY
+-        }
++        AccessConstraints::ANY
++            .with_min(Width::U8)
++            .with_max(Width::U16)
++            .with_natural_alignment(false)
++            .with_endian(Endian::Little)
++            .with_allow_bulk(false)
+     }
+ }
+ 
+diff --git a/src/riscv/clint.rs b/src/riscv/clint.rs
+index ec4be37..8ef5918 100644
+--- a/src/riscv/clint.rs
++++ b/src/riscv/clint.rs
+@@ -666,15 +666,14 @@ impl MemOps for Registers {
+     }
+ 
+     fn constraints(&self) -> AccessConstraints {
+-        AccessConstraints {
+-            min: Width::U32,
+-            max: Width::U64,
+-            natural_alignment: true,
+-            endian: Endian::Little,
+-            allow_bulk: false,
+-            masters: crate::core::space::Masters::ALL,
+-            drives_data_bus: true,
+-        }
++        AccessConstraints::ANY
++            .with_min(Width::U32)
++            .with_max(Width::U64)
++            .with_natural_alignment(true)
++            .with_endian(Endian::Little)
++            .with_allow_bulk(false)
++            .with_masters(crate::core::space::Masters::ALL)
++            .with_drives_data_bus(true)
+     }
+ }
+ 
+diff --git a/src/virtio/mmio.rs b/src/virtio/mmio.rs
+index acec1fe..8c8a9bd 100644
+--- a/src/virtio/mmio.rs
++++ b/src/virtio/mmio.rs
+@@ -694,15 +694,14 @@ impl MemOps for Registers {
+         // Not `word(U32)`: the configuration space above `0x100` is read a
+         // byte at a time by a driver that does not know its layout, so the
+         // width check belongs in the handler where the offset is known.
+-        AccessConstraints {
+-            min: Width::U8,
+-            max: Width::U64,
+-            natural_alignment: true,
+-            endian: Endian::Little,
+-            allow_bulk: false,
+-            masters: crate::core::space::Masters::ALL,
+-            drives_data_bus: true,
+-        }
++        AccessConstraints::ANY
++            .with_min(Width::U8)
++            .with_max(Width::U64)
++            .with_natural_alignment(true)
++            .with_endian(Endian::Little)
++            .with_allow_bulk(false)
++            .with_masters(crate::core::space::Masters::ALL)
++            .with_drives_data_bus(true)
+     }
+ }
+ 
+-- 
+2.55.0
+

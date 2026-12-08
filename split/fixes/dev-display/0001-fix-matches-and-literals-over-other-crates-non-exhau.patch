@@ -1,0 +1,36 @@
+From 65fee7849551437920e4b1a7b24a1f70bddb1270 Mon Sep 17 00:00:00 2001
+From: Mark Karpeles <magicaltux@gmail.com>
+Date: Tue, 8 Dec 2026 19:09:42 +0900
+Subject: [PATCH] fix: matches and literals over other crates' non-exhaustive
+ types
+
+Inside the monolith #[non_exhaustive] bound nothing; split, it does. A
+match over another crate's enum gets a wildcard arm (every variant that
+exists is still matched above it), and a struct literal or struct-update
+expression becomes the type's with_* builders.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/lcd/scanout.rs | 6 +-----
+ 1 file changed, 1 insertion(+), 5 deletions(-)
+
+diff --git a/src/lcd/scanout.rs b/src/lcd/scanout.rs
+index 693ba7e..23f3fc9 100644
+--- a/src/lcd/scanout.rs
++++ b/src/lcd/scanout.rs
+@@ -487,11 +487,7 @@ impl Scanout {
+     /// (`ROADMAP.md` §15, invariant 5). It is also what stops a capture from
+     /// perturbing a machine a debugger has stopped.
+     fn attrs(&self, requester: RequesterId) -> MemAttrs {
+-        MemAttrs {
+-            requester,
+-            debug: true,
+-            ..MemAttrs::DEFAULT
+-        }
++        MemAttrs::DEFAULT.with_requester(requester).with_debug(true)
+     }
+ 
+     /// Run the engine until `target` pixel-clock ticks have passed in total.
+-- 
+2.55.0
+

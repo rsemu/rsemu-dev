@@ -1,0 +1,29 @@
+From 3474c336db2c8247d1c8f3cbb4a398df143c9ee3 Mon Sep 17 00:00:00 2001
+From: Mark Karpeles <magicaltux@gmail.com>
+Date: Tue, 8 Dec 2026 19:16:11 +0900
+Subject: [PATCH] test(gdb): name the register-map type where it lives now
+
+The `arch` module was the monolith's compatibility surface; the type is
+rsemu-core's `debug::Arch`.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/gdb/tests.rs | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/src/gdb/tests.rs b/src/gdb/tests.rs
+index ad15a1a..90741ed 100644
+--- a/src/gdb/tests.rs
++++ b/src/gdb/tests.rs
+@@ -30,7 +30,7 @@ impl DebugTarget for Inert {
+     fn cpu_path(&self, _cpu: usize) -> TargetResult<&str> {
+         Err(TargetError::NoSuchCpu)
+     }
+-    fn arch(&self, _cpu: usize) -> TargetResult<&'static arch::Arch> {
++    fn arch(&self, _cpu: usize) -> TargetResult<&'static crate::core::debug::Arch> {
+         Err(TargetError::NoSuchCpu)
+     }
+     fn read_registers(&self, _cpu: usize) -> TargetResult<Vec<u8>> {
+-- 
+2.55.0
+

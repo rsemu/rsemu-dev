@@ -91,6 +91,13 @@ crate('ffi', root='ffi', desc='C ABI for the rsemu emulator over a caller-provid
 
 ORDER = list(SPEC)
 
+# The order the first releases are merged in: ORDER, with the crates whose
+# dev-dependencies reach further down moved after them (crates.io wants a
+# dev-dependency published too): rsemu-host's tests boot Apple 1 and PC
+# boards, rsemu-dev-nes's tests write PNGs with rsemu-host, and rsemu-ffi's
+# tests compose the Apple, NES and PC families.
+RELEASE_ORDER = [c for c in ORDER if c not in ('host', 'dev-nes', 'ffi')] + ['host', 'dev-nes', 'ffi']
+
 # §1.2's dependency column, as corrected (§10.1, §12.3); also the boundary
 # script's DEPS. Mandatory deps are the ones a crate's code uses without a
 # feature; everything else is optional.
@@ -139,6 +146,23 @@ MANDATORY['dev-rcar'] |= {'dev-storage'}
 MANDATORY['dev-pc'] |= {'dev-storage'}
 MANDATORY['dev-amiga'] |= {'dev-storage'}
 MANDATORY['accel'] |= {'cpu-x86', 'float'}
+
+# Features a crate's tests need from a dev-dependency (the monolith's tests
+# ran with whatever the build had on).
+DEV_FEATURES = {
+    'usermode': {'cpu-arm': ['cpu-arm-a64'], 'cpu-riscv': ['cpu-riscv']},
+    'accel': {'dev-platform': ['dev-uart-ns16550']},
+    'host': {'dev-apple': ['machine-apple1'], 'dev-pc': ['machine-pc-at']},
+    'dev-nes': {'host': ['display-png']},
+    'ffi': {'dev-apple': ['machine-apple1'], 'dev-nes': ['machine-nes'],
+            'dev-pc': ['machine-pc-at-smp', 'fw-pcbios']},
+}
+
+# Dev-dependencies a crate's tests need that the edge scan cannot see
+# (the C ABI's tests reach boards by name, through the catalog).
+EXTRA_DEV = {
+    'ffi': ['dev-apple', 'dev-nes', 'dev-pc'],
+}
 
 # Test-only edges (§2.5 "keep as dev-dependencies"), from the edge scan.
 EXTERNAL = {  # crate name in Cargo.toml -> (spec, rust ident)

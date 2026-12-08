@@ -1,0 +1,36 @@
+From e58f03ca629a46ad40c10a77e26ba1c62b34f07e Mon Sep 17 00:00:00 2001
+From: Mark Karpeles <magicaltux@gmail.com>
+Date: Tue, 8 Dec 2026 19:16:00 +0900
+Subject: [PATCH] test(dev-atecc): build the expected EntropyReading with its
+ builders
+
+EntropyReading is #[non_exhaustive] in rsemu-core.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/atmel/atecc/tests.rs | 9 ++++-----
+ 1 file changed, 4 insertions(+), 5 deletions(-)
+
+diff --git a/src/atmel/atecc/tests.rs b/src/atmel/atecc/tests.rs
+index 5e1d4c3..34a8052 100644
+--- a/src/atmel/atecc/tests.rs
++++ b/src/atmel/atecc/tests.rs
+@@ -638,11 +638,10 @@ fn the_entropy_meter_counts_random_as_delivered_and_genkey_as_internal() {
+     call(&dev, &bus, &command(OP_RANDOM, 0x00, 0x0000, &[]));
+     assert_eq!(
+         meter.read(),
+-        EntropyReading {
+-            draws: 1,
+-            delivered: 32,
+-            internal: 0
+-        }
++        EntropyReading::default()
++            .with_draws(1)
++            .with_delivered(32)
++            .with_internal(0)
+     );
+     // A random `Nonce` returns its `RandOut`: delivered, once.
+     call(&dev, &bus, &command(OP_NONCE, 0x00, 0x0000, &[0x11; 20]));
+-- 
+2.55.0
+

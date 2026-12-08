@@ -1,0 +1,31 @@
+From a81976695dea8cbac68e49fa225ecce5c0631943 Mon Sep 17 00:00:00 2001
+From: Mark Karpeles <magicaltux@gmail.com>
+Date: Tue, 8 Dec 2026 19:18:43 +0900
+Subject: [PATCH 2/3] fix: matches and literals over other crates'
+ non-exhaustive types
+
+Inside the monolith #[non_exhaustive] bound nothing; split, it does. A
+match over another crate's enum gets a wildcard arm (every variant that
+exists is still matched above it), and a struct literal or struct-update
+expression becomes the type's with_* builders.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/abi.rs | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/src/abi.rs b/src/abi.rs
+index f481c45..a70d350 100644
+--- a/src/abi.rs
++++ b/src/abi.rs
+@@ -137,6 +137,7 @@ impl RsemuStatus {
+             Error::Bus(BusError::Retry) => RsemuStatus::BusRetry,
+             Error::Accel(_) => RsemuStatus::Accel,
+             Error::Spin(_) => RsemuStatus::Spin,
++            _ => panic!("every variant of this enum is matched above"),
+         }
+     }
+ 
+-- 
+2.55.0
+

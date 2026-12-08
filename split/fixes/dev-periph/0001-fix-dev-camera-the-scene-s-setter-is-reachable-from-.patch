@@ -1,0 +1,31 @@
+From 9cc967a12addebcacf2cd30276f8e87f1a8e3abd Mon Sep 17 00:00:00 2001
+From: Mark Karpeles <magicaltux@gmail.com>
+Date: Tue, 8 Dec 2026 19:15:56 +0900
+Subject: [PATCH] fix(dev-camera): the scene's setter is reachable from the
+ BCM2835's VCHIQ
+
+The BCM2835's camera service (rsemu-dev-bcm2835) installs the picture it
+was sent; that was a crate-internal call before the split.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/camera/scene.rs | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/src/camera/scene.rs b/src/camera/scene.rs
+index b8213a4..3a445e0 100644
+--- a/src/camera/scene.rs
++++ b/src/camera/scene.rs
+@@ -78,7 +78,8 @@ impl Scene {
+         self.set(image.map(Arc::new));
+     }
+ 
+-    pub(crate) fn set(&self, image: SharedImage) {
++    #[doc(hidden)]
++    pub fn set(&self, image: SharedImage) {
+         let mut s = self.state.lock();
+         s.0 = image;
+         s.1 = s.1.wrapping_add(1);
+-- 
+2.55.0
+

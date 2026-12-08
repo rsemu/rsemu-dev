@@ -1,0 +1,60 @@
+From 7cc0d169e032b00bca0cca4123ee8794d86c180f Mon Sep 17 00:00:00 2001
+From: Mark Karpeles <magicaltux@gmail.com>
+Date: Tue, 8 Dec 2026 19:18:58 +0900
+Subject: [PATCH 3/3] fix(ffi): read the sources from the crate's own src, and
+ say what the error wildcard means
+
+The header test listed src/ffi, the module's directory in the monolith.
+The status mapping's doc promised a build break on a new rsemu-core error
+variant, which a match in another crate cannot give.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/abi.rs    | 10 ++++++----
+ src/header.rs |  2 +-
+ 2 files changed, 7 insertions(+), 5 deletions(-)
+
+diff --git a/src/abi.rs b/src/abi.rs
+index a70d350..db5a69d 100644
+--- a/src/abi.rs
++++ b/src/abi.rs
+@@ -118,9 +118,11 @@ impl RsemuStatus {
+     ///
+     /// Deliberately without a catch-all arm. [`Error`](crate::core::Error) and
+     /// [`BusError`](crate::core::BusError) are `#[non_exhaustive]` to the
+-    /// world and exhaustive in here, so a variant added later stops the build
+-    /// on this line — which is where the question "what does C call this?"
+-    /// belongs. A `_` arm would answer it silently and wrongly.
++    /// world, and since the split this crate is part of the world: the match
++    /// cannot be exhaustive. A variant rsemu-core adds later reaches the
++    /// wildcard, which panics rather than answer "what does C call this?"
++    /// silently and wrongly; the boundary turns the panic into
++    /// `RSEMU_PANIC`, and the fix is an arm here.
+     pub(super) fn of(error: &crate::core::Error) -> RsemuStatus {
+         use crate::core::BusError;
+         use crate::core::Error;
+@@ -137,7 +139,7 @@ impl RsemuStatus {
+             Error::Bus(BusError::Retry) => RsemuStatus::BusRetry,
+             Error::Accel(_) => RsemuStatus::Accel,
+             Error::Spin(_) => RsemuStatus::Spin,
+-            _ => panic!("every variant of this enum is matched above"),
++            _ => panic!("an rsemu-core error this ABI has no status for yet"),
+         }
+     }
+ 
+diff --git a/src/header.rs b/src/header.rs
+index 11e0b01..87fc3a0 100644
+--- a/src/header.rs
++++ b/src/header.rs
+@@ -481,7 +481,7 @@ mod tests {
+     /// they are Rust functions taking Rust types — nothing C can call.
+     #[test]
+     fn nothing_outside_abi_rs_is_exported_to_c() {
+-        let dir = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/src/ffi"));
++        let dir = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/src"));
+         let mut offenders: Vec<String> = Vec::new();
+         const PROVIDER_HOOKS: [&str; 2] = [
+             "fn __rsemu_ffi_catalog() -> crate::core::Result<&'static Catalog> {",
+-- 
+2.55.0
+

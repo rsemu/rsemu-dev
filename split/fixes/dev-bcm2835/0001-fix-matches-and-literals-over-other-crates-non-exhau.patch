@@ -1,0 +1,144 @@
+From d78e5c7189fe92b6e895bdfafa5c089b4a3f8e06 Mon Sep 17 00:00:00 2001
+From: Mark Karpeles <magicaltux@gmail.com>
+Date: Tue, 8 Dec 2026 19:14:00 +0900
+Subject: [PATCH] fix: matches and literals over other crates' non-exhaustive
+ types
+
+Inside the monolith #[non_exhaustive] bound nothing; split, it does. A
+match over another crate's enum gets a wildcard arm (every variant that
+exists is still matched above it), and a struct literal or struct-update
+expression becomes the type's with_* builders.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/cm/tests.rs    |  5 +----
+ src/mbox.rs        | 10 ++--------
+ src/mbox/tests.rs  |  5 +----
+ src/pm/tests.rs    |  5 +----
+ src/rng/tests.rs   |  5 +----
+ src/vchiq/tests.rs | 10 ++--------
+ 6 files changed, 8 insertions(+), 32 deletions(-)
+
+diff --git a/src/cm/tests.rs b/src/cm/tests.rs
+index 44cd390..d546367 100644
+--- a/src/cm/tests.rs
++++ b/src/cm/tests.rs
+@@ -61,10 +61,7 @@ fn the_vpu_clock_comes_out_of_reset_running_off_the_oscillator() {
+ #[test]
+ fn a_debug_write_is_refused() {
+     let c = Cm::new(&Props::new()).unwrap();
+-    let attrs = MemAttrs {
+-        debug: true,
+-        ..MemAttrs::DEFAULT
+-    };
++    let attrs = MemAttrs::DEFAULT.with_debug(true);
+     assert!(
+         c.regs
+             .write(0x70, &(PASSWORD | ENAB).to_le_bytes(), attrs)
+diff --git a/src/mbox.rs b/src/mbox.rs
+index 82f95b9..92ecc55 100644
+--- a/src/mbox.rs
++++ b/src/mbox.rs
+@@ -883,10 +883,7 @@ impl Shared {
+     }
+ 
+     fn attrs(&self) -> MemAttrs {
+-        MemAttrs {
+-            requester: *self.requester.lock(),
+-            ..MemAttrs::DEFAULT
+-        }
++        MemAttrs::DEFAULT.with_requester(*self.requester.lock())
+     }
+ 
+     /// A request written to mailbox 1.
+@@ -1255,10 +1252,7 @@ impl Mbox {
+         let (Some(space), true, 0) = (space, fb.allocated(), fb.blank & 1) else {
+             return (w, h, pixels);
+         };
+-        let attrs = MemAttrs {
+-            debug: true,
+-            ..self.shared.attrs()
+-        };
++        let attrs = (self.shared.attrs()).with_debug(true);
+         let bpp = fb.depth.div_ceil(8) as usize;
+         let pitch = u64::from(fb.pitch());
+         let end = u64::from(fb.base) + u64::from(fb.size);
+diff --git a/src/mbox/tests.rs b/src/mbox/tests.rs
+index 2451f37..7575071 100644
+--- a/src/mbox/tests.rs
++++ b/src/mbox/tests.rs
+@@ -36,10 +36,7 @@ fn reg_w(m: &Mbox, off: u64, v: u32) {
+ }
+ 
+ fn reg_r(m: &Mbox, off: u64, debug: bool) -> u32 {
+-    let attrs = MemAttrs {
+-        debug,
+-        ..MemAttrs::DEFAULT
+-    };
++    let attrs = MemAttrs::DEFAULT.with_debug(debug);
+     let mut b = [0u8; 4];
+     port(m).read(off, &mut b, attrs).unwrap();
+     u32::from_le_bytes(b)
+diff --git a/src/pm/tests.rs b/src/pm/tests.rs
+index 3d14e48..e2f4bf6 100644
+--- a/src/pm/tests.rs
++++ b/src/pm/tests.rs
+@@ -66,10 +66,7 @@ fn a_debug_read_has_no_effect_and_a_debug_write_is_refused() {
+     let port = Port {
+         shared: Arc::clone(&p.shared),
+     };
+-    let attrs = MemAttrs {
+-        debug: true,
+-        ..MemAttrs::DEFAULT
+-    };
++    let attrs = MemAttrs::DEFAULT.with_debug(true);
+     let mut b = [0u8; 4];
+     port.read(WDOG, &mut b, attrs).unwrap();
+     assert!(
+diff --git a/src/rng/tests.rs b/src/rng/tests.rs
+index 8275b37..b32edfe 100644
+--- a/src/rng/tests.rs
++++ b/src/rng/tests.rs
+@@ -7,10 +7,7 @@ fn w(g: &Rng, off: u64, v: u32) {
+ }
+ 
+ fn r(g: &Rng, off: u64, debug: bool) -> u32 {
+-    let attrs = MemAttrs {
+-        debug,
+-        ..MemAttrs::DEFAULT
+-    };
++    let attrs = MemAttrs::DEFAULT.with_debug(debug);
+     let mut b = [0u8; 4];
+     g.regs.read(off, &mut b, attrs).unwrap();
+     u32::from_le_bytes(b)
+diff --git a/src/vchiq/tests.rs b/src/vchiq/tests.rs
+index 50ca954..f276772 100644
+--- a/src/vchiq/tests.rs
++++ b/src/vchiq/tests.rs
+@@ -40,10 +40,7 @@ fn regs(a: &Arm) -> Regs {
+ }
+ 
+ fn bell0(a: &Arm, debug: bool) -> u32 {
+-    let attrs = MemAttrs {
+-        debug,
+-        ..MemAttrs::DEFAULT
+-    };
++    let attrs = MemAttrs::DEFAULT.with_debug(debug);
+     let mut b = [0u8; 4];
+     regs(a).read(BELL0, &mut b, attrs).unwrap();
+     u32::from_le_bytes(b)
+@@ -367,10 +364,7 @@ fn a_bulk_request_before_the_frame_is_answered_when_it_comes() {
+ #[test]
+ fn a_debugger_cannot_ring_the_videocore() {
+     let a = arm();
+-    let attrs = MemAttrs {
+-        debug: true,
+-        ..MemAttrs::DEFAULT
+-    };
++    let attrs = MemAttrs::DEFAULT.with_debug(true);
+     assert!(regs(&a).write(BELL2, &[0; 4], attrs).is_err());
+ }
+ 
+-- 
+2.55.0
+

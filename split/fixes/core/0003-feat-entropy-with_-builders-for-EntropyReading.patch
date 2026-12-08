@@ -1,0 +1,53 @@
+From edf7f9dde3d01cc32ecf3840e3e8a46a60f69bbf Mon Sep 17 00:00:00 2001
+From: Mark Karpeles <magicaltux@gmail.com>
+Date: Tue, 8 Dec 2026 19:15:56 +0900
+Subject: [PATCH 3/3] feat(entropy): with_* builders for EntropyReading
+
+The struct is #[non_exhaustive]; a secure element's tests in another crate
+build the reading they expect.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/entropy.rs | 26 ++++++++++++++++++++++++++
+ 1 file changed, 26 insertions(+)
+
+diff --git a/src/entropy.rs b/src/entropy.rs
+index e590b48..a08864c 100644
+--- a/src/entropy.rs
++++ b/src/entropy.rs
+@@ -89,6 +89,32 @@ pub struct EntropyReading {
+     pub internal: u64,
+ }
+ 
++impl EntropyReading {
++    /// `self` with [`draws`](Self::draws) set: how another crate builds
++    /// one of these, the struct being `#[non_exhaustive]`.
++    #[must_use]
++    pub const fn with_draws(mut self, draws: u64) -> Self {
++        self.draws = draws;
++        self
++    }
++
++    /// `self` with [`delivered`](Self::delivered) set: how another crate builds
++    /// one of these, the struct being `#[non_exhaustive]`.
++    #[must_use]
++    pub const fn with_delivered(mut self, delivered: u64) -> Self {
++        self.delivered = delivered;
++        self
++    }
++
++    /// `self` with [`internal`](Self::internal) set: how another crate builds
++    /// one of these, the struct being `#[non_exhaustive]`.
++    #[must_use]
++    pub const fn with_internal(mut self, internal: u64) -> Self {
++        self.internal = internal;
++        self
++    }
++}
++
+ impl EntropyMeter {
+     /// A meter that has counted nothing.
+     #[must_use]
+-- 
+2.55.0
+

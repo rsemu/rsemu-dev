@@ -1,0 +1,77 @@
+From f81666c6cd583130ec3d79252afa1c63b548815e Mon Sep 17 00:00:00 2001
+From: Mark Karpeles <magicaltux@gmail.com>
+Date: Tue, 8 Dec 2026 19:09:01 +0900
+Subject: [PATCH] fix: matches and literals over other crates' non-exhaustive
+ types
+
+Inside the monolith #[non_exhaustive] bound nothing; split, it does. A
+match over another crate's enum gets a wildcard arm (every variant that
+exists is still matched above it), and a struct literal or struct-update
+expression becomes the type's with_* builders.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/flash/cfi/amd/tests.rs |  5 +----
+ src/ncr5380.rs             | 10 ++++------
+ src/wd33c93.rs             |  8 +++-----
+ 3 files changed, 8 insertions(+), 15 deletions(-)
+
+diff --git a/src/flash/cfi/amd/tests.rs b/src/flash/cfi/amd/tests.rs
+index ccb359d..e93dea8 100644
+--- a/src/flash/cfi/amd/tests.rs
++++ b/src/flash/cfi/amd/tests.rs
+@@ -440,10 +440,7 @@ fn a_debug_read_sees_the_array_and_moves_nothing() {
+     program(&cfi, 0x40, 0x1357);
+     unlock(&cfi);
+     w16(&cfi, 0x555, 0x90);
+-    let debug = MemAttrs {
+-        debug: true,
+-        ..MemAttrs::DEFAULT
+-    };
++    let debug = MemAttrs::DEFAULT.with_debug(true);
+     let mut b = [0u8; 2];
+     cfi.array().read(0x80, &mut b, debug).unwrap();
+     assert_eq!(u16::from_le_bytes(b), 0x1357, "the contents, not the code");
+diff --git a/src/ncr5380.rs b/src/ncr5380.rs
+index 94a6c7e..8538301 100644
+--- a/src/ncr5380.rs
++++ b/src/ncr5380.rs
+@@ -1097,12 +1097,10 @@ impl MemOps for RegsWindow {
+         // an odd address uses, which is the one a real ROM was measured
+         // writing. Nothing in this tree makes a word access to a SCSI
+         // register, so the two readings cannot be told apart.
+-        AccessConstraints {
+-            min: Width::U8,
+-            max: Width::U32,
+-            natural_alignment: false,
+-            ..AccessConstraints::word(Width::U8, Endian::Big)
+-        }
++        AccessConstraints::word(Width::U8, Endian::Big)
++            .with_min(Width::U8)
++            .with_max(Width::U32)
++            .with_natural_alignment(false)
+     }
+ }
+ 
+diff --git a/src/wd33c93.rs b/src/wd33c93.rs
+index c7ef268..c1901e4 100644
+--- a/src/wd33c93.rs
++++ b/src/wd33c93.rs
+@@ -1483,11 +1483,9 @@ impl MemOps for RegsWindow {
+     }
+ 
+     fn constraints(&self) -> AccessConstraints {
+-        AccessConstraints {
+-            min: Width::U8,
+-            natural_alignment: false,
+-            ..AccessConstraints::word(Width::U8, Endian::Big)
+-        }
++        AccessConstraints::word(Width::U8, Endian::Big)
++            .with_min(Width::U8)
++            .with_natural_alignment(false)
+     }
+ }
+ 
+-- 
+2.55.0
+

@@ -1,0 +1,128 @@
+From 42eb817d12bd3178b668abe5bb373df6a65529b1 Mon Sep 17 00:00:00 2001
+From: Mark Karpeles <magicaltux@gmail.com>
+Date: Tue, 8 Dec 2026 19:12:56 +0900
+Subject: [PATCH] fix: matches and literals over other crates' non-exhaustive
+ types
+
+Inside the monolith #[non_exhaustive] bound nothing; split, it does. A
+match over another crate's enum gets a wildcard arm (every variant that
+exists is still matched above it), and a struct literal or struct-update
+expression becomes the type's with_* builders.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/mtime/tests.rs | 11 ++---------
+ src/pins.rs        |  6 +-----
+ src/sio.rs         |  5 +----
+ src/sio/tests.rs   | 26 +++++---------------------
+ 4 files changed, 9 insertions(+), 39 deletions(-)
+
+diff --git a/src/mtime/tests.rs b/src/mtime/tests.rs
+index 7123e06..a957428 100644
+--- a/src/mtime/tests.rs
++++ b/src/mtime/tests.rs
+@@ -1,11 +1,7 @@
+     use super::*;
+     use crate::dev::rp2::tickin::probe::watch;
+ 
+-    const CORE0: MemAttrs = MemAttrs {
+-        secure: true,
+-        privileged: true,
+-        ..MemAttrs::DEFAULT
+-    };
++    const CORE0: MemAttrs = MemAttrs::DEFAULT.with_secure(true).with_privileged(true);
+ 
+     fn rd(dev: &Mtime, sio_offset: u64) -> u32 {
+         let mut b = [0u8; 4];
+@@ -61,10 +57,7 @@
+         assert!(dev.attach_processor(0, RequesterId(1)));
+         assert!(dev.attach_processor(1, RequesterId(2)));
+         assert!(!dev.attach_processor(0, RequesterId(2)), "one core each");
+-        let core1 = MemAttrs {
+-            requester: RequesterId(2),
+-            ..CORE0
+-        };
++        let core1 = CORE0.with_requester(RequesterId(2));
+         (dev, core1)
+     }
+ 
+diff --git a/src/pins.rs b/src/pins.rs
+index 03730dc..5687cc0 100644
+--- a/src/pins.rs
++++ b/src/pins.rs
+@@ -2864,11 +2864,7 @@ pub(crate) mod testkit {
+ 
+     /// What firmware presents: Secure, privileged. A Non-secure access sees
+     /// only the pins `GPIO_NSMASK` grants.
+-    pub(crate) const A: MemAttrs = MemAttrs {
+-        secure: true,
+-        privileged: true,
+-        ..MemAttrs::DEFAULT
+-    };
++    pub(crate) const A: MemAttrs = MemAttrs::DEFAULT.with_secure(true).with_privileged(true);
+ 
+     /// `gpio_set_function(n, funcsel)`: input enabled, output not disabled,
+     /// the function selected, isolation off.
+diff --git a/src/sio.rs b/src/sio.rs
+index f50ad76..6020982 100644
+--- a/src/sio.rs
++++ b/src/sio.rs
+@@ -221,10 +221,7 @@ impl GpioPort {
+     /// ([`pins`](super::pins), "Waveforms").
+     #[must_use]
+     pub fn inputs_as(&self, requester: RequesterId) -> u64 {
+-        let attrs = MemAttrs {
+-            requester,
+-            ..MemAttrs::DEFAULT
+-        };
++        let attrs = MemAttrs::DEFAULT.with_requester(requester);
+         u64::from(self.regs.gpio_in(false, attrs)) | u64::from(self.regs.gpio_in(true, attrs)) << 32
+     }
+ }
+diff --git a/src/sio/tests.rs b/src/sio/tests.rs
+index 3e160b9..338c931 100644
+--- a/src/sio/tests.rs
++++ b/src/sio/tests.rs
+@@ -7,23 +7,10 @@ use crate::dev::rp2::pins::{IoBank, PAD_IE, PAD_ISO, PAD_OD, PAD_PDE, PAD_PUE};
+ use crate::dev::rp2::{io_bank0, io_qspi, pads};
+ 
+ /// What firmware on a core presents in Secure, privileged state.
+-const SP: MemAttrs = MemAttrs {
+-    secure: true,
+-    privileged: true,
+-    ..MemAttrs::DEFAULT
+-};
+-const CORE0: MemAttrs = MemAttrs {
+-    requester: RequesterId(11),
+-    ..SP
+-};
+-const CORE1: MemAttrs = MemAttrs {
+-    requester: RequesterId(12),
+-    ..SP
+-};
+-const DEBUG: MemAttrs = MemAttrs {
+-    debug: true,
+-    ..CORE1
+-};
++const SP: MemAttrs = MemAttrs::DEFAULT.with_secure(true).with_privileged(true);
++const CORE0: MemAttrs = SP.with_requester(RequesterId(11));
++const CORE1: MemAttrs = SP.with_requester(RequesterId(12));
++const DEBUG: MemAttrs = CORE1.with_debug(true);
+ 
+ /// An offset with this in it is reached through region `ns`, the
+ /// Non-secure mirror.
+@@ -608,10 +595,7 @@ fn pop_feeds_the_results_back_and_can_cross_the_lanes() {
+     assert_eq!(rd(&sio, INTERP0 + ACCUM0, CORE0), 20, "24 bits are added");
+ }
+ 
+-const DEBUG_CORE0: MemAttrs = MemAttrs {
+-    debug: true,
+-    ..CORE0
+-};
++const DEBUG_CORE0: MemAttrs = CORE0.with_debug(true);
+ 
+ #[test]
+ fn interp0_blends_between_its_bases() {
+-- 
+2.55.0
+
