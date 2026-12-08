@@ -1,0 +1,141 @@
+From 5e012cd361a363a31d1b3c67dee7e6dbaa2f30e4 Mon Sep 17 00:00:00 2001
+From: Mark Karpeles <magicaltux@gmail.com>
+Date: Tue, 8 Dec 2026 18:55:44 +0900
+Subject: [PATCH] fix(jit): matches and literals over another crate's
+ non-exhaustive types
+
+BusError, EntryKind and ir::Stretch are #[non_exhaustive]; inside the
+monolith that bound nothing, split it does. The matches get a wildcard arm
+(every variant that exists is still matched above it) and Stretch is built
+with its constructor.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/arm64/abi.rs | 29 +++++++++++++++--------------
+ src/tlb.rs       |  1 +
+ src/x86/rt.rs    | 29 +++++++++++++++--------------
+ 3 files changed, 31 insertions(+), 28 deletions(-)
+
+diff --git a/src/arm64/abi.rs b/src/arm64/abi.rs
+index f931c39..85eb081 100644
+--- a/src/arm64/abi.rs
++++ b/src/arm64/abi.rs
+@@ -85,6 +85,7 @@ const fn error_code(e: BusError) -> u64 {
+         BusError::BadAccess => 2,
+         BusError::Protected => 3,
+         BusError::Retry => 4,
++        _ => panic!("every variant of this enum is matched above"),
+     }
+ }
+ 
+@@ -590,13 +591,13 @@ unsafe extern "C" fn flush_thunk<H: IrHost + FastMem>(raw: *mut c_void, lo: u64,
+             // `plan` summarises no range holding a `charge(0)`, so a charge
+             // followed the last boundary exactly when ticks did.
+             c.committed = u64::from(after != 0);
+-            host_of::<H>(c).stretch(&Stretch {
+-                before: u64::from(before),
+-                prev: earlier,
+-                last: mark,
+-                after: u64::from(after),
+-                count: u64::from(count),
+-            });
++            host_of::<H>(c).stretch(&Stretch::new(
++                u64::from(before),
++                earlier,
++                mark,
++                u64::from(after),
++                u64::from(count),
++            ));
+             return 0;
+         }
+         replay::<H>(raw, lo, hi)
+@@ -857,13 +858,13 @@ fn hand_over<H: IrHost + FastMem>(c: &mut Ctx, block: &Block, all: &[Event], lo:
+     // the whole call and borrowed by nothing else while a thunk runs.
+     let host = unsafe { host_of::<H>(c) };
+     for _ in 0..owed {
+-        host.stretch(&Stretch {
+-            before: u64::from(before),
+-            prev: earlier,
+-            last: mark,
+-            after: u64::from(after),
+-            count: u64::from(count),
+-        });
++        host.stretch(&Stretch::new(
++            u64::from(before),
++            earlier,
++            mark,
++            u64::from(after),
++            u64::from(count),
++        ));
+     }
+ }
+ 
+diff --git a/src/tlb.rs b/src/tlb.rs
+index 7689679..97c97da 100644
+--- a/src/tlb.rs
++++ b/src/tlb.rs
+@@ -1098,6 +1098,7 @@ pub fn executable_run(space: &AddressSpace, phys: u64) -> Option<(u64, u64)> {
+         EntryKind::Combine { members, .. } => {
+             members.iter().any(|m| m.perms().contains(Perms::EXEC))
+         }
++        _ => panic!("every variant of this enum is matched above"),
+     };
+     permitted.then(|| (entry.start(), entry.end()))
+ }
+diff --git a/src/x86/rt.rs b/src/x86/rt.rs
+index 12c197a..766e930 100644
+--- a/src/x86/rt.rs
++++ b/src/x86/rt.rs
+@@ -110,6 +110,7 @@ const fn error_code(e: BusError) -> u64 {
+         BusError::BadAccess => 2,
+         BusError::Protected => 3,
+         BusError::Retry => 4,
++        _ => panic!("every variant of this enum is matched above"),
+     }
+ }
+ 
+@@ -749,13 +750,13 @@ unsafe extern "sysv64" fn flush_thunk<H: IrHost + FastMem>(
+             // `plan` summarises no range holding a `charge(0)`, so a charge
+             // followed the last boundary exactly when ticks did.
+             c.committed = u64::from(after != 0);
+-            host_of::<H>(c).stretch(&Stretch {
+-                before: u64::from(before),
+-                prev: earlier,
+-                last: mark,
+-                after: u64::from(after),
+-                count: u64::from(count),
+-            });
++            host_of::<H>(c).stretch(&Stretch::new(
++                u64::from(before),
++                earlier,
++                mark,
++                u64::from(after),
++                u64::from(count),
++            ));
+             return 0;
+         }
+         replay::<H>(raw, lo, hi)
+@@ -856,13 +857,13 @@ fn summarised<'b>(block: &'b Block, all: &[Event], lo: u64) -> Option<Stretch<'b
+         [.., earlier, _] if count > 1 => Some(earlier),
+         _ => None,
+     };
+-    Some(Stretch {
+-        before: u64::from(before),
+-        prev: earlier,
+-        last: mark,
+-        after: u64::from(after),
+-        count: u64::from(count),
+-    })
++    Some(Stretch::new(
++        u64::from(before),
++        earlier,
++        mark,
++        u64::from(after),
++        u64::from(count),
++    ))
+ }
+ 
+ /// Ask how far a block may go round through its direct self-link: the
+-- 
+2.55.0
+
