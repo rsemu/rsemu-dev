@@ -1024,12 +1024,17 @@ def repo_files(c, p, dest):
 
 
 def ci_extra(c):
+    gate = M.crate_gate(c)
+    nsf = ''
+    if gate:
+        nsf = M.FEAT_RE.findall(gate)[0]
+    w = f'    with:\n      no-std-features: {nsf}\n' if nsf else ''
     if c == 'dev-stm32':
-        return ('    with:\n      extra-checks: |\n'
+        return ('    with:\n      no-std-features: dev-stm32\n      extra-checks: |\n'
                 '        python3 scripts/gen-stm32l4-machines.py --check machines\n'
                 '        python3 scripts/gen-stm32f4-machines.py --check machines\n'
                 '        python3 scripts/gen-stm32u5-machines.py --check machines\n')
-    return ''
+    return w
 
 
 # ---------------------------------------------------------------------------

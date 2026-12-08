@@ -13,6 +13,8 @@ for c in "$@"; do
     cargo clippy -q --all-targets --all-features -- -D warnings
     cargo clippy -q --all-targets --no-default-features -- -D warnings
     cargo build -q --no-default-features
+    nsf=$(sed -n 's/^      no-std-features: //p' .github/workflows/ci.yml)
+    cargo test -q --no-default-features --features "$nsf"
     cargo test -q --all-features
     cargo test -q
   ) > "$log" 2>&1
