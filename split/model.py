@@ -166,7 +166,7 @@ EXTRA_DEV = {
 
 # Test-only edges (§2.5 "keep as dev-dependencies"), from the edge scan.
 EXTERNAL = {  # crate name in Cargo.toml -> (spec, rust ident)
-    'purecrypto': None, 'fstool': None, 'pktkit': None, 'oxideav-png': None, 'minifb': None,
+    'purecrypto': None, 'fstool': None, 'pktkit': None, 'oxideav-png': None, 'minifb': None, 'oscall': None,
 }
 
 
@@ -543,7 +543,7 @@ def external_deps(c):
     """External crates the crate's code names."""
     out = set()
     names = {'purecrypto': 'purecrypto', 'fstool': 'fstool', 'pktkit': 'pktkit', 'oxideav_png': 'oxideav-png',
-             'minifb': 'minifb'}
+             'minifb': 'minifb', 'oscall': 'oscall'}
     for f in files_of(c):
         src = strip_comments(open(os.path.join(MONO, f), encoding='utf-8', errors='replace').read())
         for k, v in names.items():

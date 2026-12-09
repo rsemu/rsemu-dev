@@ -57,17 +57,17 @@ deps = ["rsemu-float", "rsemu-core", "rsemu-ir", "rsemu-jit"]
 [crates."rsemu-usermode"]
 deps = ["rsemu-core"]
 
-[crates."rsemu-accel"]
-deps = ["rsemu-float", "rsemu-core", "rsemu-cpu-x86"]
-
 [crates."rsemu-fw-pcbios"]
 deps = ["rsemu-core"]
+
+[crates."rsemu-dev-storage"]
+deps = ["rsemu-core", "rsemu-bus"]
 
 [crates."rsemu-dev-platform"]
 deps = ["rsemu-core", "rsemu-bus", "rsemu-cpu-z80", "rsemu-cpu-riscv", "rsemu-cpu-arm", "rsemu-dev-storage"]
 
-[crates."rsemu-dev-storage"]
-deps = ["rsemu-core", "rsemu-bus"]
+[crates."rsemu-accel"]
+deps = ["rsemu-float", "rsemu-core", "rsemu-cpu-x86"]
 
 [crates."rsemu-dev-display"]
 deps = ["rsemu-core", "rsemu-bus", "rsemu-cpu-riscv"]
