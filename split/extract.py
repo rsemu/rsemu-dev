@@ -867,6 +867,14 @@ EXT_TARGET_COMMENT = {
 }
 
 
+# A dependency requirement above "0.1": the crate uses API its sibling gained
+# after 0.1.0, so a lockfile still on the older release must not satisfy it.
+MIN_VERSION = {
+    'cpu-arm': {'core': '0.1.1'},    # space::Aliasing, AddressSpace::aliasing
+    'dev-stm32': {'core': '0.1.1'},  # forwarding passages
+}
+
+
 def mono_rust_version():
     """rsemu's MSRV, which every split crate holds to as well."""
     m = re.search(r'^rust-version\s*=\s*"([^"]+)"', open(os.path.join(MONO, 'Cargo.toml'), encoding='utf-8').read(),
@@ -919,7 +927,8 @@ def cargo_toml(c, p, lay):
     L.append('[dependencies]')
     for d in sorted(p['normal'], key=M.ORDER.index):
         opt = ', optional = true' if d in p['optional'] else ''
-        L.append(f'{M.pkg(d)} = {{ version = "0.1", default-features = false{opt} }}')
+        v = MIN_VERSION.get(c, {}).get(d, '0.1')
+        L.append(f'{M.pkg(d)} = {{ version = "{v}", default-features = false{opt} }}')
     for e in sorted(p['ext']):
         if e not in EXT_TARGET:
             L.append(f'{e} = {EXT_SPEC[e]}, optional = true }}')
@@ -933,7 +942,7 @@ def cargo_toml(c, p, lay):
     for d in sorted(p['dev'] | test_support_deps(c, p), key=M.ORDER.index):
         feats = (['test-support'] if d in test_support_deps(c, p) else []) + M.DEV_FEATURES.get(c, {}).get(d, [])
         f = f', features = {toml_list(feats)}' if feats else ''
-        devdeps.append(f'{M.pkg(d)} = {{ version = "0.1"{f} }}')
+        devdeps.append(f'{M.pkg(d)} = {{ version = "{MIN_VERSION.get(c, {}).get(d, "0.1")}"{f} }}')
     for e in sorted(p['ext_dev']):
         devdeps.append(f'{e} = {EXT_SPEC[e]} }}')
     if devdeps:
