@@ -914,7 +914,8 @@ def cargo_toml(c, p, lay):
     excl = ['/.github', '/docs', '/scripts', '/tests', '/fuzz', '/benches', '/CLAUDE.md', '/release-plz.toml',
             '/CHANGELOG.md', '/src/**/tests.rs', '/src/**/tests/', '/src/**/tests_*.rs', '/src/**/*tests.rs',
             '/src/**/conformance.rs', '/machines/tests']
-    specific = {'src/usermode/proof.rs', 'src/cpu/arm/v7m/liftdiff.rs', 'src/cpu/arm/v7m/corpus.rs',
+    # Not v7m/liftdiff.rs: `test-support` exposes it (rsemu-dev-stm32's tests use it).
+    specific = {'src/usermode/proof.rs', 'src/cpu/arm/v7m/corpus.rs',
                 'src/cpu/arm/v7m/differential.rs', 'src/dev/rp2/regsweep.rs', 'src/cpu/mos6502/wozmon.rs'}
     for old, new in lay.items():
         if old in specific:
