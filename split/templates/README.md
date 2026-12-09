@@ -1,5 +1,10 @@
 # {{NAME}}
 
+[![CI](https://github.com/rsemu/{{NAME}}/actions/workflows/ci.yml/badge.svg)](https://github.com/rsemu/{{NAME}}/actions/workflows/ci.yml)
+[![crates.io](https://img.shields.io/crates/v/{{NAME}}.svg)](https://crates.io/crates/{{NAME}})
+[![docs.rs](https://img.shields.io/docsrs/{{NAME}})](https://docs.rs/{{NAME}})
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 {{DESC}}.
 
 Part of [rsemu](https://github.com/rsemu/rsemu), a multiplatform emulator in
