@@ -227,11 +227,19 @@ def history_of(path):
     return sorted(seen)
 
 
+UNPLACED = []
+
+
 def layout(c):
     """old path -> new path for everything the crate's repository carries."""
     out = collections.OrderedDict()
     for f in M.files_of(c):
-        out[f] = M.new_path(c, f)
+        try:
+            out[f] = M.new_path(c, f)
+        except ValueError:
+            # The crate map gives the file to `c`, but no unit of the crate
+            # table holds it: a new module model.py must learn about.
+            UNPLACED.append((c, f))
     # include_str!/include_bytes! targets, transitively for .rs targets.
     stack = [f for f in out if f.endswith('.rs')]
     while stack:
@@ -483,9 +491,13 @@ def attr_start(lines, i):
     return j
 
 
-def strip_missing_mods(path_new, src, root):
+def strip_missing_mods(path_new, src, root, exists=None):
     """Remove `mod x;` declarations whose file the crate does not carry, and
-    `use` items naming them."""
+    `use` items naming them. `exists(path)` says whether the crate carries a
+    path; by default, whether it is on disk under `root`."""
+    if exists is None:
+        def exists(x):
+            return os.path.exists(os.path.join(root, x))
     code, _ = sanitize(src)
     d = os.path.dirname(path_new)
     base = os.path.basename(path_new)
@@ -517,7 +529,7 @@ def strip_missing_mods(path_new, src, root):
             cands = [os.path.join(d, pm.group(1))]
         else:
             cands = [os.path.join(child_dir, name + '.rs'), os.path.join(child_dir, name, 'mod.rs')]
-        if any(os.path.exists(os.path.join(root, x)) for x in cands):
+        if any(exists(os.path.normpath(x)) for x in cands):
             continue
         removed.append(name)
         kill.update(range(j, i + 1))
@@ -787,7 +799,9 @@ def core_modules():
 def host_modules():
     host = M.GLUE['host']
     out = []
-    for n in ('gdb', 'monitor', 'vnc', 'window', 'trace', 'listen', 'terminal', 'media'):
+    # The host units the monolith has at this commit (`nvram` came later).
+    names = [u.split('/')[1] for u in M.SPEC['host']['units']]
+    for n in names:
         out.append(host[n][0])
         out.append('')
     out.append(re.sub(r'pub mod display;\s*$', '', host['display'][0].rstrip()))
@@ -806,7 +820,7 @@ def host_modules():
     out.append('#[allow(unused_imports)]')
     out.append('pub(crate) mod host {')
     out.append('    pub(crate) use rsemu_core::host::*;')
-    for n in ('gdb', 'monitor', 'vnc', 'window', 'trace', 'listen', 'terminal', 'media', 'display'):
+    for n in names + ['display']:
         b = host[n]
         g = b[1]
         ga = f'#[cfg({g})]\n    ' if g else ''
@@ -1033,6 +1047,14 @@ def tmpl(name, **kw):
 
 
 def repo_files(c, p, dest):
+    for k, v in repo_texts(c, p).items():
+        path = os.path.join(dest, k)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        open(path, 'w', encoding='utf-8').write(v)
+
+
+def repo_texts(c, p):
+    """The repository files of crate `c`: path -> text."""
     name = M.pkg(c)
     s = M.SPEC[c]
     owned = sorted(f for f, o in M.OWNER.items() if o == c and f in p['declared'])
@@ -1054,12 +1076,7 @@ def repo_files(c, p, dest):
         'rustfmt.toml': open(os.path.join(MONO, 'rustfmt.toml'), encoding='utf-8').read()
         if os.path.exists(os.path.join(MONO, 'rustfmt.toml')) else None,
     }
-    for k, v in w.items():
-        if v is None:
-            continue
-        path = os.path.join(dest, k)
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        open(path, 'w', encoding='utf-8').write(v)
+    return {k: v for k, v in w.items() if v is not None}
 
 
 def ci_extra(c):
@@ -1079,6 +1096,64 @@ def ci_extra(c):
 # ---------------------------------------------------------------------------
 # Driver
 # ---------------------------------------------------------------------------
+
+def transform_source(c, old, new, src, lay):
+    """The mechanical rewrites (§16.4) of one monolith source file `old`,
+    landing at `new` in crate `c`: escaping `super::` chains, the crate's
+    `Error`/`Result`, `rsemu::` doc paths, `include_*!` targets and libcore's
+    `::core::`."""
+    src = rewrite_super(c, old, src)
+    src = rewrite_paths(src)
+    if 'cpu' in root_taken(c):
+        # The crate has a `cpu` module of its own; name the CPU crates directly.
+        src = re.sub(r'\bcrate::cpu::(\w+)', lambda m: M.ident('cpu-' + m.group(1)), src)
+    if c == 'float':
+        # No `float` alias at the root: the crate's own test forbids the word.
+        src = re.sub(r'(?<![\w:])crate::float::', 'crate::', src)
+    src = rewrite_includes(old, new, src, lay)
+    # A bare `core::` meant libcore in the monolith, but the root's `core`
+    # alias reaches every `use super::*` below it; say `::core::`. Not
+    # where a file imports the monolith's `core` module under that name.
+    if new == 'src/lib.rs' or not re.search(r'use\s+crate::(core\s*;|\{[^}]*\bcore\s*[,}])|\bmod\s+core\b', src):
+        src = root_core_paths(src)
+    return src
+
+
+def generate(c, fmt=None):
+    """Crate `c`'s tree as `extract` produces it from the monolith's current
+    checkout, without the history: path -> bytes. `fmt(path, text)` formats a
+    Rust source as `cargo fmt` does (left unformatted without it). The
+    follow-up commits of `split/fixes/` are not applied."""
+    p = plan(c)
+    lay = layout(c)
+    files = collections.OrderedDict()
+    for old, new in lay.items():
+        files[new] = open(os.path.join(MONO, old), 'rb').read()
+    all_text = ''
+    for old, new in lay.items():
+        if new.endswith('.rs') and old.startswith('src/'):
+            all_text += files[new].decode('utf-8')
+    root_old = next((old for old, new in lay.items() if new == 'src/lib.rs'), None)
+    for old, new in lay.items():
+        if new.endswith('.rs') and old.startswith('src/') and new.startswith('src/'):
+            files[new] = transform_source(c, old, new, files[new].decode('utf-8'), lay).encode('utf-8')
+    have = set(files)
+    for old, new in lay.items():
+        if new.endswith('.rs') and new.startswith('src/'):
+            src2, removed = strip_missing_mods(new, files[new].decode('utf-8'), None, exists=have.__contains__)
+            if removed:
+                files[new] = src2.encode('utf-8')
+    root_src = files['src/lib.rs'].decode('utf-8') if root_old else None
+    files['src/lib.rs'] = build_root(c, p, root_src, all_text).encode('utf-8')
+    files['Cargo.toml'] = cargo_toml(c, p, lay).encode('utf-8')
+    for k, v in repo_texts(c, p).items():
+        files[k] = v.encode('utf-8')
+    if fmt:
+        for k in list(files):
+            if k.startswith('src/') and k.endswith('.rs'):
+                files[k] = fmt(k, files[k])
+    return files
+
 
 def extract(c):
     dest = os.path.join(SPLIT, M.pkg(c))
@@ -1101,21 +1176,7 @@ def extract(c):
             continue
         path = os.path.join(dest, new)
         src = open(path, encoding='utf-8').read()
-        src = rewrite_super(c, old, src)
-        src = rewrite_paths(src)
-        if 'cpu' in root_taken(c):
-            # The crate has a `cpu` module of its own; name the CPU crates directly.
-            src = re.sub(r'\bcrate::cpu::(\w+)', lambda m: M.ident('cpu-' + m.group(1)), src)
-        if c == 'float':
-            # No `float` alias at the root: the crate's own test forbids the word.
-            src = re.sub(r'(?<![\w:])crate::float::', 'crate::', src)
-        src = rewrite_includes(old, new, src, lay)
-        # A bare `core::` meant libcore in the monolith, but the root's `core`
-        # alias reaches every `use super::*` below it; say `::core::`. Not
-        # where a file imports the monolith's `core` module under that name.
-        if new == 'src/lib.rs' or not re.search(r'use\s+crate::(core\s*;|\{[^}]*\bcore\s*[,}])|\bmod\s+core\b', src):
-            src = root_core_paths(src)
-        open(path, 'w', encoding='utf-8').write(src)
+        open(path, 'w', encoding='utf-8').write(transform_source(c, old, new, src, lay))
     # Strip declarations of modules that stayed behind (two passes: the root
     # is written below and is checked after).
     removed_all = {}

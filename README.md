@@ -25,5 +25,14 @@ repository is what makes working across them pleasant anyway.
   standalone-crate commit), `redo.sh` / `savefix.sh` (re-extract from a newer
   monolith and reapply the hand-made follow-up commits kept in
   `split/fixes/`), `check.sh` (the local gate), `fix_nonexhaustive.py`.
+* `split/sync.py [CRATE...]` — replay the monolith's commits since each
+  crate's last-synced point into the side-by-side checkouts, one crate commit
+  per monolith commit that changes the crate (same author, date and message,
+  plus a `Monolith-Commit:` trailer). A change is what `extract.py` would
+  generate before and after the commit, merged three-way, so the source
+  rewrites, the crate root and the generated `Cargo.toml` follow; a conflict
+  stops that crate and is reported. `split/synced.toml` records how far each
+  crate was synced. Then `split/check.sh` and `split/push.sh`. See the
+  script's docstring for the options.
 
 MIT.
