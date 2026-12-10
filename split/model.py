@@ -44,7 +44,7 @@ crate('ir', root='ir', desc='The rsemu emulator\'s CPU-independent intermediate 
 crate('jit', root='jit', desc='JIT backends (x86-64, AArch64, wasm) and the translation cache for the rsemu emulator')
 crate('bus', root='bus/family', units=['bus/' + b for b in ('dsi', 'i2c', 'i8080', 'pci', 'spi', 'swi', 'uart', 'usb')] + ['dev/apb_bridge'],
       desc='Bus models (I2C, SPI, UART, PCI, USB, DSI, i8080, SWI, APB bridge) for the rsemu emulator')
-crate('host', kind='host', units=['host/' + h for h in ('gdb', 'monitor', 'vnc', 'window', 'trace', 'listen', 'terminal', 'media')],
+crate('host', kind='host', units=['host/' + h for h in ('gdb', 'monitor', 'vnc', 'window', 'trace', 'listen', 'terminal', 'media', 'nvram')],
       desc='Host frontends for the rsemu emulator: gdb stub, monitor, VNC, native window, trace, PNG capture, media loaders')
 _cpu_desc = {
     'mos6502': 'MOS 6502', 'w65c816': 'WDC 65C816', 'z80': 'Zilog Z80', 'sm83': 'Sharp SM83 (Game Boy)',
@@ -66,7 +66,7 @@ crate('dev-display', root='dev/display',
       units=['dev/' + u for u in ('lcd', 'sitronix', 'solomon', 'ilitek', 'ultrachip', 'sharp_memlcd', 'dsipanel')],
       desc='Display controllers and panels for the rsemu emulator')
 crate('dev-periph', root='dev/periph',
-      units=['dev/' + u for u in ('adp5587', 'ak77xx', 'axp192', 'bq2560x', 'bu21023', 'cst3xx', 'ft6x06', 'gt911', 'pca9420',
+      units=['dev/' + u for u in ('adp5587', 'ak77xx', 'axp192', 'bq2560x', 'bu21023', 'cst3xx', 'ft6x06', 'gt911', 'npm1300', 'pca9420',
                                   'rx8581', 'sgm7220', 'stc3115', 'thd89', 'camera', 'keypad', 'gm65', 'i2c_regfile', 'i2c_bridge')],
       desc='Small board peripherals for the rsemu emulator: PMICs, touch controllers, RTCs, cameras, keypads')
 crate('dev-usb', root='dev/usb', desc='USB host and device controllers and USB devices for the rsemu emulator')
@@ -150,7 +150,7 @@ MANDATORY['accel'] |= {'cpu-x86', 'float'}
 # Features a crate's tests need from a dev-dependency (the monolith's tests
 # ran with whatever the build had on).
 DEV_FEATURES = {
-    'usermode': {'cpu-arm': ['cpu-arm-a64'], 'cpu-riscv': ['cpu-riscv']},
+    'usermode': {'cpu-arm': ['cpu-arm-a64', 'cpu-arm-aprofile'], 'cpu-riscv': ['cpu-riscv']},
     'accel': {'dev-platform': ['dev-uart-ns16550']},
     'host': {'dev-apple': ['machine-apple1'], 'dev-pc': ['machine-pc-at']},
     'dev-nes': {'host': ['display-png']},
@@ -219,6 +219,13 @@ def assign():
 
 
 ASSIGN = assign()
+
+# A unit the monolith does not have at the commit being read (it came later),
+# or whose files the crate map does not give the crate yet, is left out, so
+# one table serves every commit a sync replays.
+for _c, _s in SPEC.items():
+    _s['units'] = [u for u in _s['units'] if any(k == _c and (f == f'src/{u}.rs' or f.startswith(f'src/{u}/'))
+                                                 for f, k in ASSIGN.items())]
 
 
 def files_of(c):
