@@ -881,12 +881,14 @@ EXT_TARGET_COMMENT = {
 }
 
 
-# A dependency requirement above "0.1": the crate uses API its sibling gained
+# A dependency requirement above SERIES: the crate uses API its sibling gained
 # after 0.1.0, so a lockfile still on the older release must not satisfy it.
-MIN_VERSION = {
-    'cpu-arm': {'core': '0.1.1'},    # space::Aliasing, AddressSpace::aliasing
-    'dev-stm32': {'core': '0.1.1'},  # forwarding passages
-}
+MIN_VERSION = {}
+
+# The series every rsemu dependency is asked for. rsemu-core 0.2.0 broke its
+# API (a field added to RealizeOptions, now #[non_exhaustive]), and every crate
+# shows core's types in its own, so the whole set moved to 0.2 together.
+SERIES = '0.2'
 
 
 def mono_rust_version():
@@ -942,7 +944,7 @@ def cargo_toml(c, p, lay):
     L.append('[dependencies]')
     for d in sorted(p['normal'], key=M.ORDER.index):
         opt = ', optional = true' if d in p['optional'] else ''
-        v = MIN_VERSION.get(c, {}).get(d, '0.1')
+        v = MIN_VERSION.get(c, {}).get(d, SERIES)
         L.append(f'{M.pkg(d)} = {{ version = "{v}", default-features = false{opt} }}')
     for e in sorted(p['ext']):
         if e not in EXT_TARGET:
@@ -957,7 +959,7 @@ def cargo_toml(c, p, lay):
     for d in sorted(p['dev'] | test_support_deps(c, p), key=M.ORDER.index):
         feats = (['test-support'] if d in test_support_deps(c, p) else []) + M.DEV_FEATURES.get(c, {}).get(d, [])
         f = f', features = {toml_list(feats)}' if feats else ''
-        devdeps.append(f'{M.pkg(d)} = {{ version = "{MIN_VERSION.get(c, {}).get(d, "0.1")}"{f} }}')
+        devdeps.append(f'{M.pkg(d)} = {{ version = "{MIN_VERSION.get(c, {}).get(d, SERIES)}"{f} }}')
     for e in sorted(p['ext_dev']):
         devdeps.append(f'{e} = {EXT_SPEC[e]} }}')
     if devdeps:
