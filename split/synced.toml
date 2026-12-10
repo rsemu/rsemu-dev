@@ -1,9 +1,10 @@
 # How far rsemu-dev/split/sync.py has replayed the rsemu monolith into each
 # crate: the monolith commit every later sync starts after. The newest
-# `Monolith-Commit:` trailer in the crate wins when it is newer.
+# `Monolith-Commit:` trailer in the crate wins when it is newer. `moved` marks a
+# crate whose files are deleted from the monolith: it is not synced again.
 
 "rsemu-float" = "cb0160c91c9bd97bdaeba8767d5c594f5a1115b9"
-"rsemu-core" = "cb0160c91c9bd97bdaeba8767d5c594f5a1115b9"
+"rsemu-core" = "moved"
 "rsemu-ir" = "cb0160c91c9bd97bdaeba8767d5c594f5a1115b9"
 "rsemu-jit" = "cb0160c91c9bd97bdaeba8767d5c594f5a1115b9"
 "rsemu-bus" = "cb0160c91c9bd97bdaeba8767d5c594f5a1115b9"

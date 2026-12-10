@@ -262,6 +262,10 @@ def trailer_base(c):
     return out.split('\n')[-1].strip() if out else None
 
 
+# synced.toml's value for a crate that has left the monolith.
+MOVED = 'moved'
+
+
 def read_synced():
     out = {}
     if os.path.exists(SYNCED):
@@ -275,7 +279,8 @@ def read_synced():
 def write_synced(d):
     L = ['# How far rsemu-dev/split/sync.py has replayed the rsemu monolith into each',
          '# crate: the monolith commit every later sync starts after. The newest',
-         f'# `{TRAILER}:` trailer in the crate wins when it is newer.', '']
+         f'# `{TRAILER}:` trailer in the crate wins when it is newer. `{MOVED}` marks a',
+         '# crate whose files are deleted from the monolith: it is not synced again.', '']
     order = [ln.split('"')[1] for ln in open(os.path.join(os.path.dirname(HERE), 'crates.toml'))
              if ln.startswith('[crates."rsemu-')]
     for k in order:
@@ -526,10 +531,20 @@ def main(argv):
     for ln in open(os.path.join(os.path.dirname(HERE), 'crates.toml')):
         if ln.startswith('[crates."rsemu-'):
             order.append(ln.split('"')[1].removeprefix('rsemu-'))
-    crates = crates or order
     for c in crates:
         if c not in order:
             sys.exit(f'unknown crate {c}')
+    # A crate whose files have been deleted from the monolith (design §16.5)
+    # is the source now: replaying the monolith into it would replay the
+    # deletion and empty the crate. synced.toml marks it `moved`.
+    moved = {c for c, v in read_synced().items() if v == MOVED}
+    named = set(crates)
+    for c in sorted(named & moved):
+        print(f'{c}: moved out of the monolith; its own repository is the source, not synced')
+    order = [c for c in order if c not in moved]
+    crates = [c for c in crates if c not in moved] if crates else order
+    if named and not crates:
+        return 0
     if opts['--refresh']:
         # The cache is shared: refreshing some crates would leave the others
         # with a base that already includes the change.
