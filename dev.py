@@ -120,6 +120,96 @@ def test(graph, names, target, check_only):
         raise ValueError(f"Failed packages: {', '.join(failed)}")
 
 
+RELEASE_FIELDS = """
+    defaultBranchRef {
+        name target { oid ... on Commit { statusCheckRollup { state } } }
+    }
+    latestRelease { tagName }
+    pullRequests(first: 10, states: OPEN, baseRefName: "master") {
+        pageInfo { hasNextPage }
+        nodes {
+            url number title headRefName headRefOid baseRefOid isDraft
+            isCrossRepository reviewDecision mergeStateStatus
+            commits(last: 1) { nodes { commit {
+                statusCheckRollup { state }
+                parents(first: 1) { nodes { oid } }
+            } } }
+        }
+    }
+"""
+
+
+def release_status(name, repo):
+    """Report CI for the current commit, without inferring release readiness."""
+    branch = repo["defaultBranchRef"]
+    if branch["name"] != "master":
+        raise ValueError(f"{name}: unexpected default branch {branch['name']}")
+    master = branch["target"]
+    row = {
+        "package": name, "release": (repo["latestRelease"] or {}).get("tagName"),
+        "master": master["oid"], "master_ci": (master["statusCheckRollup"] or {}).get("state"),
+        "pr": None, "head": None, "pr_ci": None, "title": None, "url": None,
+    }
+    pulls = repo["pullRequests"]
+    candidates = [
+        p for p in pulls["nodes"]
+        if not p["isCrossRepository"] and p["headRefName"].startswith("release-plz-")
+    ]
+    if pulls["pageInfo"]["hasNextPage"] or len(candidates) > 1:
+        return dict(row, status="inspect PR list")
+    if not candidates:
+        return dict(row, status="no release PR")
+    pr = candidates[0]
+    commit = pr["commits"]["nodes"][0]["commit"]
+    parents = commit["parents"]["nodes"]
+    row.update(pr=pr["number"], title=pr["title"], head=pr["headRefOid"], url=pr["url"],
+               pr_ci=(commit["statusCheckRollup"] or {}).get("state"))
+    if pr["baseRefOid"] != master["oid"] or not parents or parents[0]["oid"] != master["oid"]:
+        status = "outdated"
+    elif pr["isDraft"]:
+        status = "draft"
+    elif pr["reviewDecision"] not in (None, "APPROVED"):
+        status = pr["reviewDecision"].lower().replace("_", " ")
+    elif {row["master_ci"], row["pr_ci"]} & {"ERROR", "FAILURE"}:
+        status = "CI failed"
+    elif row["master_ci"] != "SUCCESS" or row["pr_ci"] != "SUCCESS":
+        status = "awaiting CI"
+    elif pr["mergeStateStatus"] != "CLEAN":
+        status = pr["mergeStateStatus"].lower()
+    else:
+        status = "review diff"
+    return dict(row, status=status)
+
+
+def releases(names, as_json):
+    rows = []
+    for start in range(0, len(names), 10):
+        batch = names[start:start + 10]
+        query = "query {\n" + "\n".join(
+            f'r{i}: repository(owner: "rsemu", name: {json.dumps(name)}) {{ {RELEASE_FIELDS} }}'
+            for i, name in enumerate(batch)
+        ) + "\n}"
+        response = subprocess.run(
+            ["gh", "api", "graphql", "-f", "query=" + query], capture_output=True, text=True,
+        )
+        if response.returncode:
+            raise ValueError(response.stderr.strip() or "gh api graphql failed")
+        data = json.loads(response.stdout)["data"]
+        for i, name in enumerate(batch):
+            repo = data[f"r{i}"]
+            if not repo:
+                raise ValueError(f"{name}: repository unavailable")
+            rows.append(release_status(name, repo))
+    if as_json:
+        print(json.dumps(rows, indent=2))
+        return
+    print(f"{'Package':24} {'Release':10} {'Master CI':10} {'PR':6} {'PR CI':10} Status")
+    for row in rows:
+        number = f"#{row['pr']}" if row["pr"] else "-"
+        print(f"{row['package']:24} {row['release'] or '-':10} {row['master_ci'] or '-':10} "
+              f"{number:6} {row['pr_ci'] or '-':10} {row['status']}")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -129,17 +219,25 @@ def main():
     mode = tests.add_mutually_exclusive_group()
     mode.add_argument("--plan", action="store_true", help="print affected packages only")
     mode.add_argument("--check", action="store_true", help="compile all targets without running tests")
+    report = commands.add_parser("releases", help="show GitHub releases and CI using gh")
+    report.add_argument("packages", nargs="*", metavar="PACKAGE")
+    report.add_argument("--json", action="store_true", help="include URLs and commit IDs")
     args = parser.parse_args()
     base = Path(os.environ.get("RSEMU_SPLIT") or ROOT / "crates").resolve()
     manifest = tomllib.loads((ROOT / "crates.toml").read_text(encoding="utf-8"))["crates"]
+    known = [*manifest, "rsemu"]
+    if args.command != "audit":
+        selected = [n if n in known else f"rsemu-{n}" for n in args.packages]
+        for name in selected:
+            if name not in known:
+                parser.error(f"unknown package {name}")
+        if args.command == "releases":
+            releases(selected or known, args.json)
+            return
     graph = packages(base, manifest)
     if args.command == "audit":
         audit(graph, manifest, graph)
         return
-    selected = [n if n in graph else f"rsemu-{n}" for n in args.packages]
-    for name in selected:
-        if name not in graph:
-            parser.error(f"unknown package {name}")
     names = affected(graph, selected)
     if args.plan:
         print(*names, sep="\n")

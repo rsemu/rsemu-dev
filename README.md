@@ -66,6 +66,24 @@ tool audits that selection and runs `cargo test --all-features`, or
 `crates/target` unless you set `CARGO_TARGET_DIR`. Cargo may warn about
 unused patches for packages outside the current dependency graph.
 
+## Tracking releases
+
+With an authenticated GitHub CLI, run `./dev.py releases` for the latest
+GitHub releases, master CI and open release-plz PRs. This read-only
+command also works before cloning the crates. Limit it to a few packages
+or request JSON with links and commit IDs.
+
+```sh
+./dev.py releases core dev-usb rsemu
+./dev.py releases --json
+```
+
+`outdated` means the release commit is based on an older revision of
+master. Wait for release-plz to update it. `review diff` means both CI
+summaries are green and GitHub reports a clean merge. Check the version,
+changelog and individual jobs before merging, then confirm publication
+on crates.io.
+
 ## Tools
 
 * `crates.toml` — every crate, in topological order (each after everything it

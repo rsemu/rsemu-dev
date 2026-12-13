@@ -76,3 +76,52 @@ rsemu-test = "1"
             self.assertEqual(len(errors), len(expected))
             for message in expected:
                 self.assertIn(message, errors[0])
+
+
+class ReleaseTests(unittest.TestCase):
+    def setUp(self):
+        self.commit = {
+            "parents": {"nodes": [{"oid": "base"}]},
+            "statusCheckRollup": {"state": "SUCCESS"},
+        }
+        self.pr = {
+            "headRefName": "release-plz-branch", "number": 1, "headRefOid": "head",
+            "baseRefOid": "base", "isCrossRepository": False, "isDraft": False,
+            "title": "chore: release v1.0.0", "url": "https://example.org",
+            "reviewDecision": None, "mergeStateStatus": "CLEAN",
+            "commits": {"nodes": [{"commit": self.commit}]},
+        }
+        self.repo = {
+            "defaultBranchRef": {"name": "master", "target": {
+                "oid": "base", "statusCheckRollup": {"state": "SUCCESS"},
+            }},
+            "pullRequests": {"nodes": [self.pr], "pageInfo": {"hasNextPage": False}},
+            "latestRelease": {"tagName": "v0.9.0"},
+        }
+
+    def status(self):
+        return dev.release_status("example", self.repo)["status"]
+
+    def test_successful_checks_require_review_of_a_current_diff(self):
+        self.assertEqual(self.status(), "review diff")
+        self.commit["parents"]["nodes"][0]["oid"] = "old"
+        self.assertEqual(self.status(), "outdated")
+
+    def test_incomplete_or_failed_checks(self):
+        self.commit["statusCheckRollup"] = None
+        self.assertEqual(self.status(), "awaiting CI")
+        self.repo["defaultBranchRef"]["target"]["statusCheckRollup"]["state"] = "FAILURE"
+        self.assertEqual(self.status(), "CI failed")
+
+    def test_ignore_forks_and_detect_ambiguous_results(self):
+        self.pr["isCrossRepository"] = True
+        self.assertEqual(self.status(), "no release PR")
+        self.pr["isCrossRepository"] = False
+        self.repo["pullRequests"]["nodes"].append(dict(self.pr, number=2))
+        self.assertEqual(self.status(), "inspect PR list")
+
+    def test_draft_and_requested_changes(self):
+        self.pr["isDraft"] = True
+        self.assertEqual(self.status(), "draft")
+        self.pr.update(isDraft=False, reviewDecision="CHANGES_REQUESTED")
+        self.assertEqual(self.status(), "changes requested")
