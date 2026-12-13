@@ -66,6 +66,21 @@ tool audits that selection and runs `cargo test --all-features`, or
 `crates/target` unless you set `CARGO_TARGET_DIR`. Cargo may warn about
 unused patches for packages outside the current dependency graph.
 
+## Integration CI
+
+[Cross-crate integration](https://github.com/rsemu/rsemu-dev/actions/workflows/integration.yml)
+runs on pull requests, pushes to `master` and every day at 17:23 UTC.
+It checks the setup scripts, clones the public repositories with
+`./clone-all.sh --shallow`, and records the commits in the job log.
+The build checks every target with all features, runs frontend tests
+against local siblings and exercises each family README against both
+the checkouts and crates.io.
+
+Use **Run workflow** to test specific packages and their consumers.
+Enter space-separated names such as `cpu-sm83 dev-nes`. Every run still
+checks the full dependency graph. The individual repositories keep
+testing their own releases against crates.io independently.
+
 ## Tracking releases
 
 With an authenticated GitHub CLI, run `./dev.py releases` for the latest

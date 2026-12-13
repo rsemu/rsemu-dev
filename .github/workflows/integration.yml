@@ -1,0 +1,72 @@
+name: Cross-crate integration
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  schedule:
+    # Family commits land in independent repositories.
+    - cron: '23 17 * * *'
+  workflow_dispatch:
+    inputs:
+      packages:
+        description: Space-separated packages to test with their consumers (defaults to the frontend)
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: integration-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_INCREMENTAL: '0'
+  CARGO_PROFILE_DEV_DEBUG: '0'
+  RUSTFLAGS: -D warnings
+  RUSTDOCFLAGS: -D warnings
+
+jobs:
+  tools:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - run: sh tests/setup.sh
+      - run: python3 -m unittest discover -s tests
+
+  integration:
+    needs: tools
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    env:
+      CARGO_TARGET_DIR: ${{ github.workspace }}/crates/target
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Check out public repositories over HTTPS
+        env:
+          GIT_CONFIG_COUNT: '1'
+          GIT_CONFIG_KEY_0: url.https://github.com/.insteadOf
+          GIT_CONFIG_VALUE_0: 'git@github.com:'
+        run: |
+          ./clone-all.sh --shallow
+          for repo in crates/rsemu* crates/.github; do
+            echo "${repo##*/} $(git -C "$repo" rev-parse HEAD)"
+          done
+      - name: Audit sibling versions and compile all targets
+        run: ./dev.py test --check core float
+      - name: Test the frontend or selected packages and consumers
+        env:
+          PACKAGES: ${{ inputs.packages }}
+        run: |
+          read -ra packages <<< "${PACKAGES:-rsemu}"
+          ./dev.py test -- "${packages[@]}"
+      - name: Run README examples against local siblings
+        run: python3 tests/readmes.py --local
+      - name: Run README examples against published packages
+        run: python3 tests/readmes.py

@@ -12,7 +12,7 @@ unset RSEMU_SPLIT
 
 # Use local Git repositories for both the initial clones and the update.
 export GIT_ALLOW_PROTOCOL=file GIT_CONFIG_GLOBAL="$PWD/gitconfig" GIT_CONFIG_NOSYSTEM=1
-git config --file "$GIT_CONFIG_GLOBAL" "url.$PWD/org/.insteadOf" git@github.com:rsemu/
+git config --file "$GIT_CONFIG_GLOBAL" "url.file://$PWD/org/.insteadOf" git@github.com:rsemu/
 git config --file "$GIT_CONFIG_GLOBAL" user.name Test
 git config --file "$GIT_CONFIG_GLOBAL" user.email test@example.invalid
 git init -q "$dev"
@@ -52,6 +52,10 @@ export RSEMU_SPLIT="$PWD/other base"
 check_layout "$RSEMU_SPLIT"
 "$dev/clone-all.sh" explicit
 check_layout "$PWD/explicit"
+"$dev/clone-all.sh" --shallow shallow
+check_layout "$PWD/shallow"
+test "$(git -C shallow/rsemu-core rev-parse --is-shallow-repository)" = true
+test "$(git -C explicit/rsemu-core rev-parse --is-shallow-repository)" = false
 "$dev/split/check.sh"
 test -d "$RSEMU_SPLIT/work"
 test ! -e "$dev/crates/work"
