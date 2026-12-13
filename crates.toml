@@ -77,7 +77,7 @@ deps = ["rsemu-core", "rsemu-bus", "rsemu-cpu-riscv"]
 deps = ["rsemu-core", "rsemu-bus"]
 
 [crates."rsemu-dev-usb"]
-deps = ["rsemu-core", "rsemu-bus", "rsemu-cpu-riscv", "rsemu-dev-platform", "rsemu-dev-storage"]
+deps = ["rsemu-core", "rsemu-bus", "rsemu-cpu-riscv", "rsemu-dev-platform"]
 
 [crates."rsemu-dev-secure"]
 deps = ["rsemu-core", "rsemu-bus", "rsemu-cpu-arm"]
