@@ -99,7 +99,9 @@ on crates.io.
 * `python3 tests/readmes.py` runs the family README examples against
   published packages in separate temporary projects. This check needs
   Python 3.11 or later. Pass package names to check a subset, for example
-  `python3 tests/readmes.py rsemu-core rsemu-dev-stm32`.
+  `python3 tests/readmes.py rsemu-core rsemu-dev-stm32`. Before publishing,
+  use `python3 tests/readmes.py --local` to run the same examples against
+  your checkouts and catch any fallback to published siblings.
 
 ## Historical migration tools
 
