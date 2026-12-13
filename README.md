@@ -37,6 +37,35 @@ An explicit `./clone-all.sh DIR` overrides that setting for one invocation.
 The script writes `DIR/.cargo/config.toml`, which applies to all projects
 under `DIR`.
 
+## Checking a change across crates
+
+Run `dev.py` with Python 3.11 or newer from this checkout. It reads the
+manifests in `crates/` or `RSEMU_SPLIT` and runs Cargo in each package.
+
+```sh
+./dev.py audit
+./dev.py test --plan cpu-sm83
+./dev.py test --check core float
+./dev.py test cpu-sm83
+```
+
+`audit` checks dependency order and direct dependencies against
+`crates.toml`. It asks Cargo to resolve all features and reports any
+sibling selected from the registry, the wrong checkout or a different
+version. As with other Cargo commands, this can update local lockfiles.
+
+`test` accepts short or full package names and includes downstream
+packages, including the CLI. For example, changing `cpu-sm83` selects
+the CPU, the Game Boy device crate and the CLI. Optional, build and
+target-specific dependencies count. A test-only dependency adds the
+package whose tests use it and stops there.
+
+Use `--plan` to list those packages without invoking Cargo. Otherwise the
+tool audits that selection and runs `cargo test --all-features`, or
+`cargo check --all-targets --all-features` with `--check`. Builds share
+`crates/target` unless you set `CARGO_TARGET_DIR`. Cargo may warn about
+unused patches for packages outside the current dependency graph.
+
 ## Tools
 
 * `crates.toml` — every crate, in topological order (each after everything it
@@ -48,6 +77,7 @@ under `DIR`.
 * `split/check.sh` runs local checks for the named family crates.
 * `sh tests/setup.sh` checks the checkout layout and updates offline using
   temporary Git repositories.
+* `python3 -m unittest discover -s tests` checks the development tools offline.
 * `python3 tests/readmes.py` runs the family README examples against
   published packages in separate temporary projects. This check needs
   Python 3.11 or later. Pass package names to check a subset, for example
