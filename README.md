@@ -48,6 +48,10 @@ under `DIR`.
 * `split/check.sh` runs local checks for the named family crates.
 * `sh tests/setup.sh` checks the checkout layout and updates offline using
   temporary Git repositories.
+* `python3 tests/readmes.py` runs the family README examples against
+  published packages in separate temporary projects. This check needs
+  Python 3.11 or later. Pass package names to check a subset, for example
+  `python3 tests/readmes.py rsemu-core rsemu-dev-stm32`.
 
 ## Historical migration tools
 

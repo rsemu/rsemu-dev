@@ -16,18 +16,9 @@ browser frontend over all of them.
 
 ## Using it
 
-```toml
-[dependencies]
-rsemu-core = { version = "0.1", features = ["std"] }
-{{NAME}} = { version = "0.1", features = ["std"] }
-```
-
-A device family is used through `rsemu_core::machine::Catalog`:
-
-```rust,ignore
-let mut catalog = rsemu_core::machine::Catalog::new();
-{{IDENT}}::register(&mut catalog)?;
-```
+Add [`{{NAME}}`](https://docs.rs/{{NAME}}) to your project with
+`cargo add {{NAME}}`. Its Rust import path is `{{IDENT}}`.
+Choose the Cargo features for the components you need.
 
 Every component is a Cargo feature, with the same name as in `rsemu`. This
 crate's own: {{FEATURES}}. A feature that names a component of another rsemu
