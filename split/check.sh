@@ -1,13 +1,14 @@
 #!/bin/sh
 # The local gate a crate passes before it is pushed: what CI runs, minus the
 # cross targets. Usage: check.sh CRATE...   Logs go to work/check-<crate>.log.
-cd "$(dirname "$0")/../.."
+. "$(dirname "$0")/base.sh"
+mkdir -p work || exit 1
 export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$PWD/target}" CARGO_INCREMENTAL=0 RUSTFLAGS="-D warnings"
 rc=0
 for c in "$@"; do
   log="$PWD/work/check-$c.log"
   (
-    cd "rsemu-$c" || exit 1
+    enter_checkout "$c"
     set -e
     cargo fmt --check
     cargo clippy -q --all-targets --all-features -- -D warnings

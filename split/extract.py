@@ -11,7 +11,8 @@ history follows a file across Phase A's moves), each renamed to where it sits
 in the new crate; then one commit that makes it a standalone crate: the root
 shim of §1.1, `Cargo.toml` with the same feature names (§3), and the
 repository files (README, LICENSE, CI, release-plz). The result is in
-`$SPLIT/rsemu-<crate>`, which must not exist yet.
+`crates/rsemu-<crate>`, which must not exist yet. Set RSEMU_SPLIT to
+override the checkout directory and RSEMU_MONO to override its mono/ source.
 
 Python 3 standard library and git-filter-repo only.
 """
@@ -26,7 +27,6 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import model as M  # noqa: E402
 
-SPLIT = os.environ.get('RSEMU_SPLIT', os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 MONO = M.MONO
 TEMPLATES = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'templates')
 
@@ -1158,7 +1158,7 @@ def generate(c, fmt=None):
 
 
 def extract(c):
-    dest = os.path.join(SPLIT, M.pkg(c))
+    dest = os.path.join(M.SPLIT, M.pkg(c))
     if os.path.exists(dest):
         sys.exit(f'{dest} exists')
     p = plan(c)

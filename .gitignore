@@ -1,3 +1,6 @@
+# Independent checkouts, local Cargo overrides and build output.
+/crates/
+
 __pycache__/
 /.edges-*.json
 /work-edges.json

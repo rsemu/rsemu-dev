@@ -6,12 +6,12 @@ The rsemu crates are separate repositories with no Cargo workspace, and depend
 on each other by crates.io version. To build one against unreleased siblings:
 
   Local co-development (checkouts side by side, e.g. from clone-all.sh):
-      ./gen-patch.py --path ~/src/rsemu > ~/src/rsemu/.cargo/config.toml
+      ./gen-patch.py --path crates > crates/.cargo/config.toml
   Cargo reads `.cargo/config.toml` from every parent directory of the crate
   being built, so one file patches every checkout below it and nothing is
   committed into the crate repositories.
 
-  CI, for the dependencies that are not on crates.io yet:
+  For bootstrapping new crates before their first publication:
       ./gen-patch.py --git --unpublished --manifest Cargo.toml > .cargo/config.toml
   Only the crates the manifest reaches (through crates.toml) are listed, so
   cargo clones no more than it needs. Once every dependency is published the

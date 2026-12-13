@@ -1,15 +1,14 @@
 #!/bin/sh
 # Apply the mechanical non_exhaustive fixes to a crate until they stop
 # finding anything, then commit them.   Usage: autofix.sh CRATE...
-cd "$(dirname "$0")/../.."
+. "$(dirname "$0")/base.sh"
 export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$PWD/target}" CARGO_INCREMENTAL=0
-here="$PWD/rsemu-dev/split"
 for c in "$@"; do
   (
-    cd "rsemu-$c" || exit 1
+    enter_checkout "$c"
     for i in 1 2 3 4; do
-      a=$(python3 "$here/fix_nonexhaustive.py" --all-features --all-targets 2>/dev/null | grep -o '^[0-9]*')
-      b=$(python3 "$here/fix_literals.py" --all-features --all-targets 2>&1 >/dev/null | grep -o '^[0-9]* literals' | grep -o '^[0-9]*')
+      a=$(python3 "$split_dir/fix_nonexhaustive.py" --all-features --all-targets 2>/dev/null | grep -o '^[0-9]*')
+      b=$(python3 "$split_dir/fix_literals.py" --all-features --all-targets 2>&1 >/dev/null | grep -o '^[0-9]* literals' | grep -o '^[0-9]*')
       [ "${a:-0}" = 0 ] && [ "${b:-0}" = 0 ] && break
     done
     cargo fmt

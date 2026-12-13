@@ -13,8 +13,8 @@ import re
 import subprocess
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-MONO = os.environ.get('RSEMU_MONO', os.path.join(HERE, '..', '..', 'mono'))
-MONO = os.path.abspath(MONO)
+SPLIT = os.path.abspath(os.environ.get('RSEMU_SPLIT') or os.path.join(HERE, '..', 'crates'))
+MONO = os.path.abspath(os.environ.get('RSEMU_MONO') or os.path.join(SPLIT, 'mono'))
 
 _map = {}
 with open(os.path.join(MONO, 'scripts', 'split-cratemap.py'), encoding='utf-8') as _f:

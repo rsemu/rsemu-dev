@@ -51,9 +51,10 @@ Options:
                     regenerate every crate at its synced point and commit
                     the difference with the message in MSGFILE
 
-Python 3 standard library and git (and rustfmt) only. Work files go to
-$SPLIT/work/sync-cache (generated trees, content-addressed) and
-$SPLIT/work/sync-wt (monolith worktrees), both safe to delete.
+Python 3 standard library and git (and rustfmt) only. The split directory
+defaults to this repository's crates/ and can be set with RSEMU_SPLIT.
+Its work/sync-cache (generated trees, content-addressed) and work/sync-wt
+(monolith worktrees) are both safe to delete.
 """
 
 import concurrent.futures
@@ -66,7 +67,7 @@ import tempfile
 import threading
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-SPLIT = os.environ.get('RSEMU_SPLIT', os.path.dirname(os.path.dirname(HERE)))
+SPLIT = os.path.abspath(os.environ.get('RSEMU_SPLIT') or os.path.join(HERE, '..', 'crates'))
 WORK = os.path.join(SPLIT, 'work')
 CACHE = os.path.join(WORK, 'sync-cache')
 BLOBS = os.path.join(CACHE, 'blobs')
@@ -543,8 +544,11 @@ def main(argv):
         print(f'{c}: moved out of the monolith; its own repository is the source, not synced')
     order = [c for c in order if c not in moved]
     crates = [c for c in crates if c not in moved] if crates else order
-    if named and not crates:
+    if not crates:
         return 0
+    for c in crates:
+        if not os.path.exists(os.path.join(crate_dir(c), '.git')):
+            sys.exit(f'{crate_dir(c)} is missing its own Git checkout')
     if opts['--refresh']:
         # The cache is shared: refreshing some crates would leave the others
         # with a base that already includes the change.

@@ -39,10 +39,9 @@ Depends on: {{DEPS}}.
 ## Developing
 
 The rsemu crates are developed side by side, without a Cargo workspace. Clone
-[rsemu-dev](https://github.com/rsemu/rsemu-dev) and run its `clone-all.sh` and
-`gen-patch.py`: they check out every crate next to each other and write a
-`.cargo/config.toml` in the parent directory whose `[patch.crates-io]` points
-each `rsemu-*` dependency at its local checkout.
+[rsemu-dev](https://github.com/rsemu/rsemu-dev) and run `./clone-all.sh` there.
+It checks out each crate under `crates/` and writes `crates/.cargo/config.toml`.
+Run Cargo from `crates/{{NAME}}/` to use local copies of the other rsemu crates.
 
 Design rules, provenance rules and commit conventions are rsemu's:
 [CLAUDE.md](https://github.com/rsemu/rsemu/blob/master/CLAUDE.md).
