@@ -94,6 +94,12 @@ deps = ["rsemu-float", "rsemu-core", "rsemu-bus", "rsemu-cpu-xtensa", "rsemu-dev
 [crates."rsemu-dev-k210"]
 deps = ["rsemu-core", "rsemu-bus", "rsemu-cpu-riscv", "rsemu-dev-platform", "rsemu-dev-storage", "rsemu-dev-display", "rsemu-dev-periph"]
 
+[crates."rsemu-dev-kinetis"]
+deps = ["rsemu-core", "rsemu-bus", "rsemu-cpu-arm"]
+
+[crates."rsemu-dev-sam4s"]
+deps = ["rsemu-core", "rsemu-bus", "rsemu-cpu-arm"]
+
 [crates."rsemu-dev-samd51"]
 deps = ["rsemu-core", "rsemu-bus", "rsemu-cpu-arm", "rsemu-dev-storage", "rsemu-dev-display", "rsemu-dev-secure"]
 

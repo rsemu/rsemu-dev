@@ -14,7 +14,7 @@ from the root of this checkout.
 (cd crates/rsemu-bus && cargo test --all-features)
 ```
 
-`clone-all.sh` clones the 44 family repositories listed in `crates.toml`
+`clone-all.sh` clones the 46 family repositories listed in `crates.toml`
 under `crates/`, the CLI under `crates/rsemu/` and the shared scripts under
 `crates/.github/`. Run it again to
 fast-forward existing checkouts and regenerate `crates/.cargo/config.toml`.
