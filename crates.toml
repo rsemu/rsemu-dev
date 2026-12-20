@@ -98,7 +98,7 @@ deps = ["rsemu-core", "rsemu-bus", "rsemu-cpu-riscv", "rsemu-dev-platform", "rse
 deps = ["rsemu-core", "rsemu-bus", "rsemu-cpu-arm"]
 
 [crates."rsemu-dev-sam4s"]
-deps = ["rsemu-core", "rsemu-bus", "rsemu-cpu-arm"]
+deps = ["rsemu-core", "rsemu-bus", "rsemu-cpu-arm", "rsemu-dev-storage", "rsemu-dev-secure"]
 
 [crates."rsemu-dev-samd51"]
 deps = ["rsemu-core", "rsemu-bus", "rsemu-cpu-arm", "rsemu-dev-storage", "rsemu-dev-display", "rsemu-dev-secure"]
